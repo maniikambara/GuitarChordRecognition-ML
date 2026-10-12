@@ -1,0 +1,69 @@
+{
+  "dataset_label": "Kaggle Guitar Chords V3 (Fabiana Vinci)",
+  "fitur": "gabungan",
+  "konsistensi_pipeline": {
+    "klip_diperiksa": 20,
+    "klip_berbeda": 0
+  },
+  "derau": [
+    {
+      "kondisi": "bersih",
+      "algoritma": "KNN",
+      "akurasi_rerata": 0.9681818181818181,
+      "akurasi_std": 0.0,
+      "f1_macro_rerata": 0.968051948051948,
+      "f1_macro_std": 0.0
+    },
+    {
+      "kondisi": "bersih",
+      "algoritma": "SVM",
+      "akurasi_rerata": 0.9818181818181818,
+      "akurasi_std": 0.0,
+      "f1_macro_rerata": 0.9819174307977099,
+      "f1_macro_std": 0.0
+    },
+    {
+      "kondisi": "SNR 20 dB",
+      "algoritma": "KNN",
+      "akurasi_rerata": 0.7672727272727273,
+      "akurasi_std": 0.009270944570168688,
+      "f1_macro_rerata": 0.7649081008543341,
+      "f1_macro_std": 0.009162079322430365
+    },
+    {
+      "kondisi": "SNR 20 dB",
+      "algoritma": "SVM",
+      "akurasi_rerata": 0.8172727272727272,
+      "akurasi_std": 0.0044536177141512485,
+      "f1_macro_rerata": 0.818303626413299,
+      "f1_macro_std": 0.004192670015086507
+    },
+    {
+      "kondisi": "SNR 10 dB",
+      "algoritma": "KNN",
+      "akurasi_rerata": 0.6136363636363636,
+      "akurasi_std": 0.007606000241218891,
+      "f1_macro_rerata": 0.6098353905916815,
+      "f1_macro_std": 0.008105114054844832
+    },
+    {
+      "kondisi": "SNR 10 dB",
+      "algoritma": "SVM",
+      "akurasi_rerata": 0.7627272727272727,
+      "akurasi_std": 0.011281521496355309,
+      "f1_macro_rerata": 0.7694080376196698,
+      "f1_macro_std": 0.012273398371278221
+    }
+  ],
+  "lintas_sumber": {
+    "tersedia": false,
+    "alasan": "Metadata sumber rekaman tidak tersedia atau tidak lengkap, skenario 4 dilewati."
+  },
+  "uji_5x2cv": {
+    "t": -3.6063527762575673,
+    "p": 0.015439585081634987,
+    "selisih_rerata": -0.029772727272727284,
+    "derajat_bebas": 5,
+    "kesimpulan": "Selisih KNN dan SVM bermakna pada taraf 0,05."
+  }
+}

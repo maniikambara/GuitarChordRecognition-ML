@@ -1,0 +1,35 @@
+{
+  "dataset_label": "Kaggle Guitar Chords V3 (Fabiana Vinci)",
+  "data_dir": "D:\\GuitarChordRecognition-ML\\data\\raw",
+  "fingerprint": "76d8c328bd035bd6ce77c9bb1e79a6780a7d8f14",
+  "n_sampel": 1100,
+  "jumlah_per_kelas": {
+    "C": 220,
+    "Am": 220,
+    "G": 220,
+    "Em": 220,
+    "Dm": 220
+  },
+  "jumlah_per_sumber": {
+    "asli": 80,
+    "tidak diketahui": 1020
+  },
+  "clip_duration": 3.74,
+  "dimensi_fitur": 50,
+  "laporan_penyaringan": {
+    "total_audio": 1760,
+    "dipakai": 1100,
+    "kunci_lain": 660,
+    "ambigu": 0,
+    "tanpa_label": 0,
+    "contoh_ambigu": [],
+    "contoh_tanpa_label": [],
+    "gagal_dimuat": 0,
+    "contoh_gagal": []
+  },
+  "versi": {
+    "librosa": "0.11.0",
+    "numpy": "2.2.6",
+    "sklearn": "1.7.2"
+  }
+}

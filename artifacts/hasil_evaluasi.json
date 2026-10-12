@@ -1,0 +1,736 @@
+{
+  "dataset_label": "Kaggle Guitar Chords V3 (Fabiana Vinci)",
+  "fingerprint": "76d8c328bd035bd6ce77c9bb1e79a6780a7d8f14",
+  "config": {
+    "sample_rate": 22050,
+    "n_fft": 2048,
+    "hop_length": 512,
+    "top_db": 30,
+    "n_mfcc": 13,
+    "n_chroma": 12,
+    "clip_duration": 3.74,
+    "random_state": 42,
+    "test_size": 0.2,
+    "cv_folds": 5
+  },
+  "chords": [
+    "C",
+    "Am",
+    "G",
+    "Em",
+    "Dm"
+  ],
+  "split": {
+    "n_latih": 880,
+    "n_uji": 220,
+    "latih_per_kelas": [
+      176,
+      176,
+      176,
+      176,
+      176
+    ],
+    "uji_per_kelas": [
+      44,
+      44,
+      44,
+      44,
+      44
+    ]
+  },
+  "ruang_hiperparameter": {
+    "knn": {
+      "kombinasi": 36,
+      "pelatihan_cv": 180
+    },
+    "svm": {
+      "kombinasi": 36,
+      "pelatihan_cv": 180
+    }
+  },
+  "skenario": [
+    {
+      "skenario": 1,
+      "fitur": "chroma",
+      "dimensi": 24,
+      "algoritma": "knn",
+      "cv_f1_macro": 0.9602600549049362,
+      "cv_f1_std": 0.012890873955914726,
+      "waktu_latih_detik": 0.002998828887939453,
+      "best_params": {
+        "clf__metric": "manhattan",
+        "clf__n_neighbors": 1,
+        "clf__weights": "uniform"
+      },
+      "accuracy": 0.9727272727272728,
+      "precision_macro": 0.9730256048860702,
+      "recall_macro": 0.9727272727272729,
+      "f1_macro": 0.9727759970882792,
+      "per_kelas": {
+        "C": {
+          "precision": 0.9555555555555556,
+          "recall": 0.9772727272727273,
+          "f1": 0.9662921348314607,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.9767441860465116,
+          "recall": 0.9545454545454546,
+          "f1": 0.9655172413793104,
+          "support": 44
+        },
+        "G": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.9555555555555556,
+          "recall": 0.9772727272727273,
+          "f1": 0.9662921348314607,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 0.9772727272727273,
+          "recall": 0.9772727272727273,
+          "f1": 0.9772727272727273,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          43,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          2,
+          42,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          43,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          43,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          43
+        ]
+      ],
+      "waktu_prediksi_ms": 0.38095999995923857
+    },
+    {
+      "skenario": 1,
+      "fitur": "chroma",
+      "dimensi": 24,
+      "algoritma": "svm",
+      "cv_f1_macro": 0.9693088911113257,
+      "cv_f1_std": 0.01105210506041919,
+      "waktu_latih_detik": 0.015483379364013672,
+      "best_params": {
+        "clf__C": 10,
+        "clf__gamma": "scale",
+        "clf__kernel": "rbf"
+      },
+      "accuracy": 0.9727272727272728,
+      "precision_macro": 0.9734164700595439,
+      "recall_macro": 0.9727272727272729,
+      "f1_macro": 0.97287528520384,
+      "per_kelas": {
+        "C": {
+          "precision": 0.9767441860465116,
+          "recall": 0.9545454545454546,
+          "f1": 0.9655172413793104,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.9347826086956522,
+          "recall": 0.9772727272727273,
+          "f1": 0.9555555555555556,
+          "support": 44
+        },
+        "G": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.9555555555555556,
+          "recall": 0.9772727272727273,
+          "f1": 0.9662921348314607,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          42,
+          1,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          43,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          43,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          43,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          43
+        ]
+      ],
+      "waktu_prediksi_ms": 0.028491363627836108
+    },
+    {
+      "skenario": 2,
+      "fitur": "mfcc",
+      "dimensi": 26,
+      "algoritma": "knn",
+      "cv_f1_macro": 0.738937624158549,
+      "cv_f1_std": 0.018702578939215574,
+      "waktu_latih_detik": 0.001584768295288086,
+      "best_params": {
+        "clf__metric": "cosine",
+        "clf__n_neighbors": 1,
+        "clf__weights": "uniform"
+      },
+      "accuracy": 0.7136363636363636,
+      "precision_macro": 0.7135636856368563,
+      "recall_macro": 0.7136363636363636,
+      "f1_macro": 0.713055340403393,
+      "per_kelas": {
+        "C": {
+          "precision": 0.7317073170731707,
+          "recall": 0.6818181818181818,
+          "f1": 0.7058823529411765,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.7083333333333334,
+          "recall": 0.7727272727272727,
+          "f1": 0.7391304347826086,
+          "support": 44
+        },
+        "G": {
+          "precision": 0.6666666666666666,
+          "recall": 0.6363636363636364,
+          "f1": 0.6511627906976745,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.75,
+          "recall": 0.75,
+          "f1": 0.75,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 0.7111111111111111,
+          "recall": 0.7272727272727273,
+          "f1": 0.7191011235955056,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          30,
+          2,
+          2,
+          4,
+          6
+        ],
+        [
+          0,
+          34,
+          6,
+          0,
+          4
+        ],
+        [
+          7,
+          4,
+          28,
+          3,
+          2
+        ],
+        [
+          4,
+          4,
+          2,
+          33,
+          1
+        ],
+        [
+          0,
+          4,
+          4,
+          4,
+          32
+        ]
+      ],
+      "waktu_prediksi_ms": 0.06270636367844418
+    },
+    {
+      "skenario": 2,
+      "fitur": "mfcc",
+      "dimensi": 26,
+      "algoritma": "svm",
+      "cv_f1_macro": 0.7856956754305776,
+      "cv_f1_std": 0.02666506233021615,
+      "waktu_latih_detik": 0.0252072811126709,
+      "best_params": {
+        "clf__C": 100,
+        "clf__gamma": "scale",
+        "clf__kernel": "rbf"
+      },
+      "accuracy": 0.7772727272727272,
+      "precision_macro": 0.778858489132087,
+      "recall_macro": 0.7772727272727273,
+      "f1_macro": 0.775644724946811,
+      "per_kelas": {
+        "C": {
+          "precision": 0.8,
+          "recall": 0.8181818181818182,
+          "f1": 0.8089887640449438,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.7647058823529411,
+          "recall": 0.8863636363636364,
+          "f1": 0.8210526315789474,
+          "support": 44
+        },
+        "G": {
+          "precision": 0.8055555555555556,
+          "recall": 0.6590909090909091,
+          "f1": 0.725,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.7906976744186046,
+          "recall": 0.7727272727272727,
+          "f1": 0.7816091954022989,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 0.7333333333333333,
+          "recall": 0.75,
+          "f1": 0.7415730337078652,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          36,
+          3,
+          1,
+          1,
+          3
+        ],
+        [
+          3,
+          39,
+          0,
+          0,
+          2
+        ],
+        [
+          2,
+          3,
+          29,
+          5,
+          5
+        ],
+        [
+          2,
+          4,
+          2,
+          34,
+          2
+        ],
+        [
+          2,
+          2,
+          4,
+          3,
+          33
+        ]
+      ],
+      "waktu_prediksi_ms": 0.04230409090682356
+    },
+    {
+      "skenario": 3,
+      "fitur": "gabungan",
+      "dimensi": 50,
+      "algoritma": "knn",
+      "cv_f1_macro": 0.9623673076439682,
+      "cv_f1_std": 0.012383566955775985,
+      "waktu_latih_detik": 0.0015037059783935547,
+      "best_params": {
+        "clf__metric": "cosine",
+        "clf__n_neighbors": 5,
+        "clf__weights": "distance"
+      },
+      "accuracy": 0.9681818181818181,
+      "precision_macro": 0.9691699604743084,
+      "recall_macro": 0.9681818181818181,
+      "f1_macro": 0.968051948051948,
+      "per_kelas": {
+        "C": {
+          "precision": 0.9565217391304348,
+          "recall": 1.0,
+          "f1": 0.9777777777777777,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.9772727272727273,
+          "recall": 0.9772727272727273,
+          "f1": 0.9772727272727273,
+          "support": 44
+        },
+        "G": {
+          "precision": 1.0,
+          "recall": 0.9090909090909091,
+          "f1": 0.9523809523809523,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.9347826086956522,
+          "recall": 0.9772727272727273,
+          "f1": 0.9555555555555556,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 0.9772727272727273,
+          "recall": 0.9772727272727273,
+          "f1": 0.9772727272727273,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          44,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          43,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          40,
+          3,
+          1
+        ],
+        [
+          1,
+          0,
+          0,
+          43,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          43
+        ]
+      ],
+      "waktu_prediksi_ms": 0.019505000091157854
+    },
+    {
+      "skenario": 3,
+      "fitur": "gabungan",
+      "dimensi": 50,
+      "algoritma": "svm",
+      "cv_f1_macro": 0.9885585604881296,
+      "cv_f1_std": 0.009642371975706315,
+      "waktu_latih_detik": 0.011004209518432617,
+      "best_params": {
+        "clf__C": 10,
+        "clf__gamma": 0.01,
+        "clf__kernel": "rbf"
+      },
+      "accuracy": 0.9818181818181818,
+      "precision_macro": 0.9824154589371981,
+      "recall_macro": 0.9818181818181818,
+      "f1_macro": 0.9819174307977099,
+      "per_kelas": {
+        "C": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        },
+        "Am": {
+          "precision": 0.9565217391304348,
+          "recall": 1.0,
+          "f1": 0.9777777777777777,
+          "support": 44
+        },
+        "G": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        },
+        "Em": {
+          "precision": 0.9555555555555556,
+          "recall": 0.9772727272727273,
+          "f1": 0.9662921348314607,
+          "support": 44
+        },
+        "Dm": {
+          "precision": 1.0,
+          "recall": 0.9772727272727273,
+          "f1": 0.9885057471264368,
+          "support": 44
+        }
+      },
+      "confusion_matrix": [
+        [
+          43,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          44,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          43,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          43,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          43
+        ]
+      ],
+      "waktu_prediksi_ms": 0.025963181740900673
+    }
+  ],
+  "model_terbaik": {
+    "fitur": "gabungan",
+    "algoritma": "svm",
+    "alasan": "F1 macro validasi silang tertinggi."
+  },
+  "manfaat_mfcc": [
+    {
+      "algoritma": "KNN",
+      "cv_f1_chroma": 0.9603,
+      "cv_f1_gabungan": 0.9624,
+      "selisih": 0.0021
+    },
+    {
+      "algoritma": "SVM",
+      "cv_f1_chroma": 0.9693,
+      "cv_f1_gabungan": 0.9886,
+      "selisih": 0.0192
+    }
+  ],
+  "pasangan_tertukar": {
+    "knn": [
+      {
+        "pasangan": "G dan Em",
+        "pertukaran": 3,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "C dan Am",
+        "pertukaran": 1,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "C dan Em",
+        "pertukaran": 1,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "Am dan Dm",
+        "pertukaran": 1,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "G dan Dm",
+        "pertukaran": 1,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "Am dan Em",
+        "pertukaran": 0,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "C dan G",
+        "pertukaran": 0,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "Am dan G",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      },
+      {
+        "pasangan": "C dan Dm",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      },
+      {
+        "pasangan": "Em dan Dm",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      }
+    ],
+    "svm": [
+      {
+        "pasangan": "C dan Em",
+        "pertukaran": 1,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "G dan Em",
+        "pertukaran": 1,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "Am dan Dm",
+        "pertukaran": 1,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "Am dan Em",
+        "pertukaran": 1,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "C dan Am",
+        "pertukaran": 0,
+        "nada_bersama": 2,
+        "kemiripan_kosinus": 0.67
+      },
+      {
+        "pasangan": "C dan G",
+        "pertukaran": 0,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "G dan Dm",
+        "pertukaran": 0,
+        "nada_bersama": 1,
+        "kemiripan_kosinus": 0.33
+      },
+      {
+        "pasangan": "Am dan G",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      },
+      {
+        "pasangan": "C dan Dm",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      },
+      {
+        "pasangan": "Em dan Dm",
+        "pertukaran": 0,
+        "nada_bersama": 0,
+        "kemiripan_kosinus": 0.0
+      }
+    ]
+  },
+  "korelasi_pertukaran_nada_bersama": {
+    "knn": {
+      "rho": 0.7950463919999251,
+      "p": 0.005978471838043336
+    },
+    "svm": {
+      "rho": 0.5270462766947299,
+      "p": 0.11749458266709459
+    }
+  }
+}
