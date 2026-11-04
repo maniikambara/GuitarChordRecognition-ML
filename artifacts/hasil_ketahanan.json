@@ -9,9 +9,9 @@
     {
       "kondisi": "bersih",
       "algoritma": "KNN",
-      "akurasi_rerata": 0.9681818181818181,
+      "akurasi_rerata": 0.9863636363636363,
       "akurasi_std": 0.0,
-      "f1_macro_rerata": 0.968051948051948,
+      "f1_macro_rerata": 0.9863630493231424,
       "f1_macro_std": 0.0
     },
     {
@@ -19,50 +19,91 @@
       "algoritma": "SVM",
       "akurasi_rerata": 0.9818181818181818,
       "akurasi_std": 0.0,
-      "f1_macro_rerata": 0.9819174307977099,
+      "f1_macro_rerata": 0.9817647611332229,
       "f1_macro_std": 0.0
     },
     {
       "kondisi": "SNR 20 dB",
       "algoritma": "KNN",
-      "akurasi_rerata": 0.7672727272727273,
-      "akurasi_std": 0.009270944570168688,
-      "f1_macro_rerata": 0.7649081008543341,
-      "f1_macro_std": 0.009162079322430365
+      "akurasi_rerata": 0.8163636363636364,
+      "akurasi_std": 0.004635472285084371,
+      "f1_macro_rerata": 0.8222347653280762,
+      "f1_macro_std": 0.004394210595411008
     },
     {
       "kondisi": "SNR 20 dB",
       "algoritma": "SVM",
-      "akurasi_rerata": 0.8172727272727272,
-      "akurasi_std": 0.0044536177141512485,
-      "f1_macro_rerata": 0.818303626413299,
-      "f1_macro_std": 0.004192670015086507
+      "akurasi_rerata": 0.8036363636363635,
+      "akurasi_std": 0.0034015067152490183,
+      "f1_macro_rerata": 0.8163647261981822,
+      "f1_macro_std": 0.003315745073907568
     },
     {
       "kondisi": "SNR 10 dB",
       "algoritma": "KNN",
-      "akurasi_rerata": 0.6136363636363636,
-      "akurasi_std": 0.007606000241218891,
-      "f1_macro_rerata": 0.6098353905916815,
-      "f1_macro_std": 0.008105114054844832
+      "akurasi_rerata": 0.7327272727272727,
+      "akurasi_std": 0.01420045395619391,
+      "f1_macro_rerata": 0.730818569260971,
+      "f1_macro_std": 0.014403320258679693
     },
     {
       "kondisi": "SNR 10 dB",
       "algoritma": "SVM",
-      "akurasi_rerata": 0.7627272727272727,
-      "akurasi_std": 0.011281521496355309,
-      "f1_macro_rerata": 0.7694080376196698,
-      "f1_macro_std": 0.012273398371278221
+      "akurasi_rerata": 0.75,
+      "akurasi_std": 0.009958591954639367,
+      "f1_macro_rerata": 0.7671331878369804,
+      "f1_macro_std": 0.010734978900453275
     }
   ],
   "lintas_sumber": {
-    "tersedia": false,
-    "alasan": "Metadata sumber rekaman tidak tersedia atau tidak lengkap, skenario 4 dilewati."
+    "tersedia": true,
+    "baris": [
+      {
+        "latih": "asli",
+        "uji": "sintetis",
+        "algoritma": "KNN",
+        "n_latih": 400,
+        "n_uji": 700,
+        "akurasi": 0.85,
+        "f1_macro": 0.8490728207651739,
+        "akurasi_uji_utama": 0.9863636363636363
+      },
+      {
+        "latih": "asli",
+        "uji": "sintetis",
+        "algoritma": "SVM",
+        "n_latih": 400,
+        "n_uji": 700,
+        "akurasi": 0.8571428571428571,
+        "f1_macro": 0.8586997505870857,
+        "akurasi_uji_utama": 0.9818181818181818
+      },
+      {
+        "latih": "sintetis",
+        "uji": "asli",
+        "algoritma": "KNN",
+        "n_latih": 700,
+        "n_uji": 400,
+        "akurasi": 0.8575,
+        "f1_macro": 0.8572746931505366,
+        "akurasi_uji_utama": 0.9863636363636363
+      },
+      {
+        "latih": "sintetis",
+        "uji": "asli",
+        "algoritma": "SVM",
+        "n_latih": 700,
+        "n_uji": 400,
+        "akurasi": 0.74,
+        "f1_macro": 0.7329922134660471,
+        "akurasi_uji_utama": 0.9818181818181818
+      }
+    ]
   },
   "uji_5x2cv": {
-    "t": -3.6063527762575673,
-    "p": 0.015439585081634987,
-    "selisih_rerata": -0.029772727272727284,
+    "t": -16.970562748476794,
+    "p": 1.2995713244729821e-05,
+    "selisih_rerata": -0.028409090909090884,
     "derajat_bebas": 5,
     "kesimpulan": "Selisih KNN dan SVM bermakna pada taraf 0,05."
   }

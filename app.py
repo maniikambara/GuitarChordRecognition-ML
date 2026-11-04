@@ -1,19 +1,20 @@
 """app.py
 
 Antarmuka Streamlit untuk sistem Klasifikasi Kunci Gitar (KNN dan SVM pada
-fitur Chroma dan MFCC). Tiga halaman sesuai rancangan antarmuka laporan:
-Klasifikasi, Perbandingan Model, dan Riwayat.
+fitur Chroma dan MFCC). Tiga halaman sesuai rancangan antarmuka laporan
+(bagian 3.4.5), dapat diakses dari menu di bagian atas: Klasifikasi,
+Perbandingan Model, dan Riwayat.
 
 Menjalankan (dari folder proyek):
     streamlit run app.py --server.maxUploadSize 10
 
-Aplikasi memuat artifacts/chord_classifier.joblib yang dihasilkan notebook 02.
-Seluruh pra pemrosesan dan ekstraksi fitur dipanggil dari chordlib.py, kode yang
-sama dengan yang dipakai saat pelatihan.
+Aplikasi memuat artifacts/chord_classifier.joblib dan basis data
+artifacts/klasifikasi_kunci.db yang dihasilkan notebook 01 dan 02. Seluruh pra
+pemrosesan, ekstraksi fitur, dan prediksi dipanggil dari paket chordlib, kode
+yang sama dengan yang dipakai saat pelatihan.
 """
 
 import sqlite3
-import time
 
 import matplotlib
 
@@ -65,21 +66,6 @@ def show_figure(fig):
 # Halaman Klasifikasi
 # ---------------------------------------------------------------------------
 
-def classify(bundle, data, name, model_key):
-    """Validasi, prediksi, dan pencatatan riwayat untuk satu berkas."""
-    start = time.perf_counter()
-    y, sr = cl.decode_wav_bytes(data)
-    result = cl.predict_clip(bundle, y, sr, model_key)
-    result["waktu_detik"] = time.perf_counter() - start
-    result["nama"] = name
-    result["riwayat_gagal"] = False
-    try:
-        cl.add_history(name, cl.ALGO_LABELS[result["model"]], result["kunci"], result["keyakinan"])
-    except (sqlite3.Error, OSError):
-        result["riwayat_gagal"] = True
-    return result
-
-
 def show_result(result):
     label = cl.ALGO_LABELS[result["model"]]
     st.subheader("Hasil klasifikasi")
@@ -124,7 +110,7 @@ def show_result(result):
             st.caption("Kunci prediksi ditentukan oleh fungsi keputusan SVM dan dapat berbeda dari skor probabilitas tertinggi.")
 
 
-def page_classify(bundle):
+def page_classify():
     st.header("Klasifikasi kunci gitar")
     st.write(
         f"Unggah satu rekaman berformat .wav yang berisi satu kunci gitar (ukuran paling besar {MAX_MB} MB, "
@@ -143,9 +129,10 @@ def page_classify(bundle):
             try:
                 if uploaded.size > cl.MAX_UPLOAD_BYTES:
                     raise cl.AudioValidationError(f"Ukuran berkas melebihi batas {MAX_MB} MB.")
-                data = uploaded.getvalue()
                 with st.spinner("Memproses audio..."):
-                    st.session_state["hasil"] = classify(bundle, data, uploaded.name, MODEL_CHOICES[model_label])
+                    st.session_state["hasil"] = cl.classify_upload(
+                        bundle, uploaded.getvalue(), uploaded.name, MODEL_CHOICES[model_label]
+                    )
             except cl.AudioValidationError as exc:
                 st.error(str(exc))
             except Exception:
@@ -159,29 +146,35 @@ def page_classify(bundle):
 # Halaman Perbandingan Model
 # ---------------------------------------------------------------------------
 
-def page_compare(bundle):
+def page_compare():
     st.header("Perbandingan model")
-    ev = read_json_or_none(cl.EVAL_PATH)
-    if ev is None:
+    try:
+        rows = cl.load_model_results()
+        n_split = cl.subset_counts()
+    except (sqlite3.Error, OSError, KeyError, ValueError):
+        st.error("Hasil evaluasi pada basis data tidak dapat dibaca. Jalankan ulang notebook 02.")
+        return
+    by_key = {(r["fitur"], r["algoritma"]): r for r in rows}
+    fs_star, best_algo = bundle["feature_set"], bundle["model_terbaik"]
+    if not all((fs_star, algo) in by_key for algo in cl.ALGO_LABELS):
         st.info("Hasil evaluasi belum tersedia. Jalankan notebook 02_pelatihan_dan_evaluasi.ipynb.")
         return
-    if ev.get("fingerprint") != bundle.get("fingerprint"):
-        st.warning("Hasil evaluasi tidak berasal dari model yang sedang dimuat. Jalankan ulang notebook 02.")
 
-    best = ev["model_terbaik"]
     st.write(
-        f"Model terbaik: {cl.ALGO_LABELS[best['algoritma']]} dengan fitur {cl.FEATURE_LABELS[best['fitur']]}. "
-        f"{best['alasan']}"
+        f"Model terbaik: {cl.ALGO_LABELS[best_algo]} dengan fitur {cl.FEATURE_LABELS[fs_star]}. "
+        f"{bundle.get('alasan', '')}"
     )
-    split = ev["split"]
-    st.caption(f"Data latih {split['n_latih']} klip, data uji {split['n_uji']} klip (pembagian berstrata 80 : 20).")
+    st.caption(
+        f"Data latih {n_split['latih']} klip, data uji {n_split['uji']} klip "
+        "(pembagian berstrata 80 : 20 per sesi rekaman)."
+    )
 
     tab_metrics, tab_cm, tab_pairs, tab_robust = st.tabs(
         ["Metrik", "Confusion matrix", "Pasangan tertukar", "Ketahanan dan uji statistik"]
     )
 
     with tab_metrics:
-        rows = [
+        table = [
             {
                 "Skenario": r["skenario"],
                 "Fitur": cl.FEATURE_LABELS[r["fitur"]],
@@ -195,34 +188,38 @@ def page_compare(bundle):
                 "Waktu latih (detik)": r["waktu_latih_detik"],
                 "Waktu prediksi (ms per klip)": r["waktu_prediksi_ms"],
             }
-            for r in ev["skenario"]
+            for r in rows
         ]
-        st.dataframe(pd.DataFrame(rows).round(4), hide_index=True)
+        st.dataframe(pd.DataFrame(table).round(4), hide_index=True)
 
     with tab_cm:
-        fs_options = list(cl.FEATURE_SETS)
+        fs_options = [fs for fs in cl.FEATURE_SETS if any((fs, algo) in by_key for algo in cl.ALGO_LABELS)]
         fs = st.selectbox(
-            "Kombinasi fitur", fs_options, index=fs_options.index(best["fitur"]), format_func=lambda k: cl.FEATURE_LABELS[k]
+            "Kombinasi fitur", fs_options, index=fs_options.index(fs_star), format_func=lambda k: cl.FEATURE_LABELS[k]
         )
         cols = st.columns(2)
-        for col, algo in zip(cols, ("knn", "svm")):
-            row = next(r for r in ev["skenario"] if r["fitur"] == fs and r["algoritma"] == algo)
+        for col, algo in zip(cols, cl.ALGO_LABELS):
+            row = by_key.get((fs, algo))
+            if row is None:
+                continue
             with col:
                 fig, ax = plt.subplots(figsize=(4.5, 4))
-                cl.plot_confusion_matrix(ax, row["confusion_matrix"], ev["chords"], f"{cl.ALGO_LABELS[algo]} (akurasi {row['accuracy']:.3f})")
+                cl.plot_confusion_matrix(ax, row["confusion_matrix"], bundle["chords"],
+                                         f"{cl.ALGO_LABELS[algo]} (akurasi {row['accuracy']:.3f})")
                 fig.tight_layout()
                 show_figure(fig)
 
     with tab_pairs:
-        algo = st.radio("Model", ["knn", "svm"], index=["knn", "svm"].index(best["algoritma"]), horizontal=True,
+        algos = list(cl.ALGO_LABELS)
+        algo = st.radio("Model", algos, index=algos.index(best_algo), horizontal=True,
                         format_func=lambda k: cl.ALGO_LABELS[k], key="pairs_algo")
-        pairs = pd.DataFrame(ev["pasangan_tertukar"][algo]).rename(columns={
+        pair_rows = cl.confusion_pairs(by_key[(fs_star, algo)]["confusion_matrix"], bundle["chords"])
+        st.dataframe(pd.DataFrame(pair_rows).rename(columns={
             "pasangan": "Pasangan kunci", "pertukaran": "Jumlah pertukaran",
             "nada_bersama": "Nada bersama", "kemiripan_kosinus": "Kemiripan kosinus templat",
-        })
-        st.dataframe(pairs, hide_index=True)
-        corr = ev["korelasi_pertukaran_nada_bersama"].get(algo)
-        total = int(pairs["Jumlah pertukaran"].sum())
+        }), hide_index=True)
+        corr = cl.pairs_correlation(pair_rows)
+        total = sum(p["pertukaran"] for p in pair_rows)
         if corr is None or total < 5:
             st.caption("Kesalahan terlalu sedikit atau tidak bervariasi, sehingga korelasi tidak ditafsirkan.")
         else:
@@ -233,16 +230,17 @@ def page_compare(bundle):
         if rb is None:
             st.info("Hasil ketahanan belum tersedia. Jalankan notebook 03_ketahanan_dan_uji_statistik.ipynb.")
         else:
-            st.subheader("Skenario 5: derau Gaussian")
-            st.dataframe(pd.DataFrame(rb["derau"]).round(4), hide_index=True)
             st.subheader("Skenario 4: pergeseran sumber rekaman")
             if rb["lintas_sumber"]["tersedia"]:
                 st.dataframe(pd.DataFrame(rb["lintas_sumber"]["baris"]).round(4), hide_index=True)
             else:
                 st.caption(rb["lintas_sumber"]["alasan"])
+            st.subheader("Skenario 5: derau Gaussian")
+            st.dataframe(pd.DataFrame(rb["derau"]).round(4), hide_index=True)
             st.subheader("Uji statistik 5x2 cv, KNN dibanding SVM")
             t5 = rb["uji_5x2cv"]
-            st.write(f"t = {t5['t']:.3f}, p = {t5['p']:.4f}. {t5['kesimpulan']}")
+            p_text = "p < 0.0001" if t5["p"] < 1e-4 else f"p = {t5['p']:.4f}"
+            st.write(f"t = {t5['t']:.3f}, {p_text}. {t5['kesimpulan']}")
 
 
 # ---------------------------------------------------------------------------
@@ -292,20 +290,19 @@ if bundle is None:
 for message in bundle.get("peringatan", []):
     st.warning(message)
 
-with st.sidebar:
-    page = st.radio("Halaman", ["Klasifikasi", "Perbandingan Model", "Riwayat"])
-    st.divider()
-    st.caption("Sumber data pelatihan")
-    st.info(bundle["dataset_label"])
-    best_key = bundle["model_terbaik"]
-    st.caption(
-        f"Model terbaik: {cl.ALGO_LABELS[best_key]}, fitur {cl.FEATURE_LABELS[bundle['feature_set']]}. "
-        f"Akurasi uji {bundle['models'][best_key]['metrik_uji']['accuracy']:.1%}."
-    )
+best_key = bundle["model_terbaik"]
+st.caption(
+    f"Data pelatihan: {bundle['dataset_label']}. Model terbaik: {cl.ALGO_LABELS[best_key]}, "
+    f"fitur {cl.FEATURE_LABELS[bundle['feature_set']]}, "
+    f"akurasi uji {bundle['models'][best_key]['metrik_uji']['accuracy']:.1%}."
+)
 
-if page == "Klasifikasi":
-    page_classify(bundle)
-elif page == "Perbandingan Model":
-    page_compare(bundle)
-else:
-    page_history()
+navigation = st.navigation(
+    [
+        st.Page(page_classify, title="Klasifikasi", icon=":material/music_note:", default=True),
+        st.Page(page_compare, title="Perbandingan Model", icon=":material/monitoring:", url_path="perbandingan-model"),
+        st.Page(page_history, title="Riwayat", icon=":material/history:", url_path="riwayat"),
+    ],
+    position="top",
+)
+navigation.run()
