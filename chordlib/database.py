@@ -1,19 +1,4 @@
-"""Basis data SQLite sesuai rancangan ERD (bagian 3.4.3, Gambar 7, dan Tabel 8 laporan).
-
-Enam entitas dengan relasi satu ke banyak:
-
-    KELAS_KUNCI        1 : N  SAMPEL_AUDIO
-    KELAS_KUNCI        1 : N  PREDIKSI
-    SAMPEL_AUDIO       1 : N  FITUR_AUDIO
-    MODEL_KLASIFIKASI  1 : N  PREDIKSI
-    MODEL_KLASIFIKASI  1 : N  HASIL_EVALUASI
-
-Notebook 01 mengisi KELAS_KUNCI, SAMPEL_AUDIO, dan FITUR_AUDIO. Notebook 02
-mengisi subset_data, MODEL_KLASIFIKASI, dan HASIL_EVALUASI. Aplikasi mengisi
-PREDIKSI. Seluruh kueri memakai parameter, bukan penyusunan teks SQL.
-"""
-
-from __future__ import annotations
+"""SQLite sesuai ERD laporan (Gambar 7, Tabel 8)."""
 
 import json
 import sqlite3
@@ -32,6 +17,8 @@ __all__ = [
     "load_model_results", "add_history", "list_history", "clear_history",
 ]
 
+# waktu_latih dalam detik, hasil_evaluasi.waktu_prediksi dalam ms per klip,
+# prediksi.waktu_prediksi berupa timestamp ISO. Kolom TEXT berisi JSON.
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS kelas_kunci (
     id_kelas      INTEGER PRIMARY KEY,
@@ -85,9 +72,6 @@ CREATE TABLE IF NOT EXISTS prediksi (
     waktu_prediksi       TEXT NOT NULL
 );
 """
-# Satuan: hasil_evaluasi.waktu_latih dalam detik, hasil_evaluasi.waktu_prediksi dalam milidetik per klip,
-# prediksi.waktu_prediksi berupa cap waktu ISO 8601. vektor_fitur, hyperparameter, dan confusion_matrix
-# disimpan sebagai teks JSON.
 
 
 def _connect(path):
@@ -98,79 +82,64 @@ def _connect(path):
     return con
 
 
+def _db(path):
+    """Koneksi ke basis data yang skemanya sudah dibuat."""
+    con = _connect(path)
+    con.executescript(_SCHEMA)
+    con.executemany(
+        "INSERT INTO kelas_kunci (nama_kunci, tipe_kunci, nada_penyusun) VALUES (?, ?, ?) "
+        "ON CONFLICT (nama_kunci) DO UPDATE SET tipe_kunci = excluded.tipe_kunci, nada_penyusun = excluded.nada_penyusun",
+        [(c, CHORD_TYPE[c], ", ".join(CHORD_NOTES[c])) for c in CHORDS],
+    )
+    con.commit()
+    return con
+
+
 def _to_json(obj):
     return json.dumps(obj, ensure_ascii=False, default=lambda o: o.item() if isinstance(o, np.generic) else str(o))
 
 
 def init_db(path=DB_PATH):
-    """Membuat keenam tabel bila belum ada dan mengisi KELAS_KUNCI dari Tabel 2 laporan."""
-    with closing(_connect(path)) as con, con:
-        con.executescript(_SCHEMA)
-        con.executemany(
-            "INSERT INTO kelas_kunci (nama_kunci, tipe_kunci, nada_penyusun) VALUES (?, ?, ?) "
-            "ON CONFLICT (nama_kunci) DO UPDATE SET tipe_kunci = excluded.tipe_kunci, "
-            "nada_penyusun = excluded.nada_penyusun",
-            [(c, CHORD_TYPE[c], ", ".join(CHORD_NOTES[c])) for c in CHORDS],
-        )
+    _db(path).close()
 
-
-# ---------------------------------------------------------------------------
-# SAMPEL_AUDIO dan FITUR_AUDIO (notebook 01 dan 02)
-# ---------------------------------------------------------------------------
 
 def save_dataset_records(ds, X, path=DB_PATH):
-    """Menyimpan metadata setiap klip dataset dan vektor fiturnya (chroma, MFCC, gabungan).
-
-    Isi lama SAMPEL_AUDIO dan FITUR_AUDIO diganti seluruhnya. subset_data
-    dikosongkan sampai pembagian data dilakukan pada notebook 02.
-    """
+    """Isi ulang sampel_audio dan fitur_audio. subset_data diisi notebook 02."""
     X = np.asarray(X)
-    init_db(path)
-    with closing(_connect(path)) as con, con:
+    with closing(_db(path)) as con, con:
         kelas = dict(con.execute("SELECT nama_kunci, id_kelas FROM kelas_kunci"))
         con.execute("DELETE FROM sampel_audio")
-        for i in range(len(ds)):
-            cur = con.execute(
-                "INSERT INTO sampel_audio (id_kelas, path_berkas, sumber_rekaman, durasi_detik, sample_rate) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (kelas[str(ds.labels[i])], str(ds.names[i]), str(ds.sources[i]),
-                 round(float(ds.durations[i]), 4), int(ds.sample_rates[i])),
-            )
-            con.executemany(
-                "INSERT INTO fitur_audio (id_sampel, jenis_fitur, dimensi, vektor_fitur) VALUES (?, ?, ?, ?)",
-                [(cur.lastrowid, fs, hi - lo, _to_json([round(float(v), 6) for v in X[i, lo:hi]]))
-                 for fs, (lo, hi) in FEATURE_SETS.items()],
-            )
+        con.executemany(
+            "INSERT INTO sampel_audio (id_kelas, path_berkas, sumber_rekaman, durasi_detik, sample_rate) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [(kelas[str(lab)], str(name), str(src), round(float(dur), 4), int(sr))
+             for lab, name, src, dur, sr in zip(ds.labels, ds.names, ds.sources, ds.durations, ds.sample_rates)],
+        )
+        ids = dict(con.execute("SELECT path_berkas, id_sampel FROM sampel_audio"))
+        con.executemany(
+            "INSERT INTO fitur_audio (id_sampel, jenis_fitur, dimensi, vektor_fitur) VALUES (?, ?, ?, ?)",
+            [(ids[str(name)], fs, hi - lo, _to_json(np.round(X[i, lo:hi].astype(float), 6).tolist()))
+             for i, name in enumerate(ds.names) for fs, (lo, hi) in FEATURE_SETS.items()],
+        )
     return len(ds)
 
 
 def save_subsets(names, train_idx, test_idx, path=DB_PATH):
-    """Mencatat hasil pembagian data (latih atau uji) pada SAMPEL_AUDIO."""
     names = np.asarray(names)
     rows = [("latih", str(names[i])) for i in train_idx] + [("uji", str(names[i])) for i in test_idx]
-    init_db(path)
-    with closing(_connect(path)) as con, con:
+    with closing(_db(path)) as con, con:
         updated = con.executemany("UPDATE sampel_audio SET subset_data = ? WHERE path_berkas = ?", rows).rowcount
-        if updated != len(rows):
-            raise ValueError(
-                f"Hanya {updated} dari {len(rows)} klip ditemukan pada basis data. "
-                "Jalankan ulang notebook 01_data_dan_fitur.ipynb."
-            )
+    if updated != len(rows):
+        raise ValueError(f"Hanya {updated} dari {len(rows)} klip ada di basis data, jalankan ulang notebook 01.")
 
 
 def subset_counts(path=DB_PATH):
-    """Jumlah klip latih dan uji yang tercatat pada SAMPEL_AUDIO."""
-    init_db(path)
-    with closing(_connect(path)) as con:
+    with closing(_db(path)) as con:
         found = dict(con.execute(
             "SELECT subset_data, COUNT(*) FROM sampel_audio WHERE subset_data IS NOT NULL GROUP BY subset_data"
         ))
-    return {"latih": int(found.get("latih", 0)), "uji": int(found.get("uji", 0))}
+    return {"latih": found.get("latih", 0), "uji": found.get("uji", 0)}
 
-
-# ---------------------------------------------------------------------------
-# MODEL_KLASIFIKASI dan HASIL_EVALUASI (notebook 02)
-# ---------------------------------------------------------------------------
 
 def _relative_path(path):
     try:
@@ -180,42 +149,29 @@ def _relative_path(path):
 
 
 def save_model_results(rows, saved_feature_set, model_path=MODEL_PATH, path=DB_PATH):
-    """Menyimpan setiap kombinasi algoritma dan fitur beserta hasil evaluasinya pada data uji.
-
-    rows adalah daftar hasil skenario 1 sampai 3 dari notebook 02. path_model
-    hanya diisi untuk model pada kombinasi fitur terbaik, yaitu yang disimpan
-    ke berkas model. id_model dipertahankan saat model dilatih ulang agar
-    riwayat prediksi tetap merujuk ke model yang sama.
-    """
-    init_db(path)
-    with closing(_connect(path)) as con, con:
+    """Simpan 6 kombinasi algoritma x fitur. id_model tetap saat dilatih ulang agar riwayat tetap terhubung."""
+    with closing(_db(path)) as con, con:
         for r in rows:
             params = {k.replace("clf__", ""): v for k, v in r["best_params"].items()}
-            con.execute(
+            (id_model,) = con.execute(
                 "INSERT INTO model_klasifikasi (algoritma, jenis_fitur, hyperparameter, skor_cv, path_model) "
                 "VALUES (?, ?, ?, ?, ?) ON CONFLICT (algoritma, jenis_fitur) DO UPDATE SET "
-                "hyperparameter = excluded.hyperparameter, skor_cv = excluded.skor_cv, path_model = excluded.path_model",
+                "hyperparameter = excluded.hyperparameter, skor_cv = excluded.skor_cv, path_model = excluded.path_model "
+                "RETURNING id_model",
                 (r["algoritma"], r["fitur"], _to_json(params), float(r["cv_f1_macro"]),
                  _relative_path(model_path) if r["fitur"] == saved_feature_set else None),
-            )
-            (id_model,) = con.execute(
-                "SELECT id_model FROM model_klasifikasi WHERE algoritma = ? AND jenis_fitur = ?",
-                (r["algoritma"], r["fitur"]),
             ).fetchone()
             con.execute("DELETE FROM hasil_evaluasi WHERE id_model = ?", (id_model,))
             con.execute(
                 "INSERT INTO hasil_evaluasi (id_model, akurasi, presisi_makro, recall_makro, f1_makro, "
                 "confusion_matrix, waktu_latih, waktu_prediksi) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (id_model, float(r["accuracy"]), float(r["precision_macro"]), float(r["recall_macro"]),
-                 float(r["f1_macro"]), _to_json(r["confusion_matrix"]), float(r["waktu_latih_detik"]),
-                 float(r["waktu_prediksi_ms"])),
+                (id_model, r["accuracy"], r["precision_macro"], r["recall_macro"], r["f1_macro"],
+                 _to_json(r["confusion_matrix"]), r["waktu_latih_detik"], r["waktu_prediksi_ms"]),
             )
 
 
 def load_model_results(path=DB_PATH):
-    """Hasil evaluasi terbaru setiap model, terurut menurut skenario lalu algoritma."""
-    init_db(path)
-    with closing(_connect(path)) as con:
+    with closing(_db(path)) as con:
         found = con.execute(
             "SELECT m.algoritma, m.jenis_fitur, m.hyperparameter, m.skor_cv, m.path_model, e.akurasi, "
             "e.presisi_makro, e.recall_makro, e.f1_makro, e.confusion_matrix, e.waktu_latih, e.waktu_prediksi "
@@ -233,48 +189,39 @@ def load_model_results(path=DB_PATH):
     return sorted(latest.values(), key=lambda r: (r["skenario"], r["algoritma"]))
 
 
-# ---------------------------------------------------------------------------
-# PREDIKSI (aplikasi)
-# ---------------------------------------------------------------------------
-
 def _clean_name(name):
     cleaned = "".join(ch for ch in str(name) if ch.isprintable())
     return cleaned[:120] or "tanpa_nama"
 
 
 def add_history(nama_berkas, algoritma, jenis_fitur, kunci, keyakinan, path=DB_PATH):
-    """Mencatat satu prediksi. Memunculkan LookupError bila model atau kunci belum terdaftar."""
-    init_db(path)
-    with closing(_connect(path)) as con, con:
+    with closing(_db(path)) as con, con:
         model = con.execute(
             "SELECT id_model FROM model_klasifikasi WHERE algoritma = ? AND jenis_fitur = ?",
             (str(algoritma), str(jenis_fitur)),
         ).fetchone()
         kelas = con.execute("SELECT id_kelas FROM kelas_kunci WHERE nama_kunci = ?", (str(kunci),)).fetchone()
         if model is None or kelas is None:
-            raise LookupError("Model atau kunci belum terdaftar pada basis data. Jalankan notebook 02.")
+            raise LookupError("Model atau kunci belum terdaftar, jalankan notebook 02.")
         con.execute(
             "INSERT INTO prediksi (id_model, id_kelas, nama_berkas_unggahan, skor_keyakinan, waktu_prediksi) "
             "VALUES (?, ?, ?, ?, ?)",
             (model[0], kelas[0], _clean_name(nama_berkas), float(keyakinan),
-             datetime.now().isoformat(timespec="seconds")),
+             datetime.now().isoformat(sep=" ", timespec="seconds")),
         )
 
 
 def list_history(limit=200, path=DB_PATH):
-    """Riwayat prediksi dari yang terbaru: (waktu, nama berkas, model, kunci, skor keyakinan)."""
-    init_db(path)
-    with closing(_connect(path)) as con:
+    with closing(_db(path)) as con:
         found = con.execute(
             "SELECT p.waktu_prediksi, p.nama_berkas_unggahan, m.algoritma, k.nama_kunci, p.skor_keyakinan "
             "FROM prediksi p JOIN model_klasifikasi m USING (id_model) JOIN kelas_kunci k USING (id_kelas) "
             "ORDER BY p.id_prediksi DESC LIMIT ?",
             (int(limit),),
         ).fetchall()
-    return [(waktu, nama, ALGO_LABELS.get(algo, algo), kunci, skor) for waktu, nama, algo, kunci, skor in found]
+    return [(w, n, ALGO_LABELS.get(a, a), k, s) for w, n, a, k, s in found]
 
 
 def clear_history(path=DB_PATH):
-    init_db(path)
-    with closing(_connect(path)) as con, con:
+    with closing(_db(path)) as con, con:
         con.execute("DELETE FROM prediksi")

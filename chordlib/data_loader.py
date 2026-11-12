@@ -1,14 +1,3 @@
-"""Pemuatan dataset Kaggle Guitar Chords V3 (FR-01, bagian 3.2 laporan).
-
-Label kunci, sesi rekaman, dan sumber rekaman ditentukan dari nama folder dan
-nama berkas. Berkas dataset berpola <kunci>_<gitar>_<nomor cara petik>.wav,
-sehingga satu sesi rekaman sama dengan satu gitar yang memainkan setiap kunci
-dengan empat cara petik. Sesi dipakai untuk membagi data per kelompok (bagian
-3.2.4 laporan) dan sumber dipakai pada skenario 4 (Tabel 10 laporan).
-"""
-
-from __future__ import annotations
-
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -17,6 +6,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 import sklearn
+from joblib import Parallel, delayed
 
 from .config import (
     CHORDS, DATA_PROCESSED_DIR, DATA_RAW_DIR, DATASET_LABEL, FEATURES_PATH, META_PATH, SAMPLE_RATE,
@@ -34,11 +24,11 @@ _KNOWN_LABELS = {c.lower(): c for c in SOURCE_CHORDS}
 _OTHER, _AMBIGUOUS = "__kunci_lain__", "__ambigu__"
 _MAX_EXAMPLES = 5
 
-# Nomor cara petik di akhir nama berkas, misalnya "_1", "_-01", atau "_1.".
+# nama berkas: <kunci>_<gitar>_<nomor cara petik>.wav
 _TAKE_SUFFIX = re.compile(r"[_\-. ]*\d+[_\-. ]*$")
-# Salah ketik nama gitar pada dataset yang membuat satu gitar bernama berbeda di kunci tertentu.
+# salah ketik nama gitar di dataset
 _SESSION_TYPOS = {"acusticbgjo": "acusticgbjo", "classiccleangb": "classiccleangbjo"}
-# Halaman dataset menyebut bagian sintetis dibuat dengan GarageBand (GB) dan sebuah plugin (Plug).
+# gitar sintetis dibuat dengan GarageBand (GB) dan plugin (Plug)
 _SYNTH_SESSION = re.compile(r"plug\d*$|gb(jo)?$")
 _SYNTH_TOKENS = {"synthetic", "synth", "sintetis", "sintetik", "artificial", "midi", "virtual"}
 
@@ -48,21 +38,13 @@ def _tokens(text):
 
 
 def parse_label(path, root, chords=CHORDS):
-    """Menentukan label kunci dari nama folder atau nama berkas.
-
-    Urutan pencarian: folder terdalam, nama berkas, lalu folder di atasnya.
-    Pencocokan memakai token utuh (tidak peka huruf besar kecil) terhadap
-    kedelapan nama kunci dataset. Bagian yang memuat lebih dari satu nama kunci
-    dianggap ambigu dan berkasnya dilewati. Mengembalikan label, _OTHER (kunci
-    di luar kelima kelas), _AMBIGUOUS, atau None bila tidak ada nama kunci.
-    """
+    """Label dari folder terdalam, lalu nama berkas, lalu folder di atasnya."""
     rel = Path(path).relative_to(root)
     folders = list(reversed(rel.parts[:-1]))
-    order = folders[:1] + [rel.stem] + folders[1:]
-    for part in order:
+    for part in folders[:1] + [rel.stem] + folders[1:]:
         found = {_KNOWN_LABELS[t.lower()] for t in _tokens(part) if t.lower() in _KNOWN_LABELS}
         if len(found) == 1:
-            label = next(iter(found))
+            label = found.pop()
             return label if label in chords else _OTHER
         if len(found) > 1:
             return _AMBIGUOUS
@@ -70,12 +52,7 @@ def parse_label(path, root, chords=CHORDS):
 
 
 def parse_session(path, label):
-    """Nama sesi rekaman (satu gitar) dari nama berkas berpola <kunci>_<gitar>_<nomor cara petik>.
-
-    Nama dinormalkan (huruf kecil, hanya huruf dan angka) dan salah ketik yang
-    diketahui diperbaiki, sehingga satu gitar memperoleh satu nama pada semua
-    kunci. Mengembalikan None bila pola nama berkas tidak dikenali.
-    """
+    """Nama gitar yang sudah dinormalkan, atau None bila pola nama tidak cocok."""
     match = re.match(rf"{re.escape(label)}[_\- ]+(.+)$", Path(path).stem, flags=re.IGNORECASE)
     if not match:
         return None
@@ -87,13 +64,6 @@ def parse_session(path, label):
 
 
 def infer_source(path, root, session=None):
-    """Sumber rekaman: gitar asli atau gitar sintetis.
-
-    Sesi yang namanya berakhiran Plug atau GB adalah gitar sintetis, sesi lain
-    adalah gitar asli (sesuai keterangan halaman dataset: 35 gitar sintetis dan
-    20 gitar asli). Bila sesi tidak dikenali dan jalur berkas tidak memuat kata
-    kunci sintetis, hasilnya "tidak diketahui".
-    """
     tokens = {t.lower() for part in Path(path).relative_to(root).parts for t in _tokens(Path(part).stem)}
     if tokens & _SYNTH_TOKENS:
         return SOURCE_SYNTH
@@ -103,30 +73,32 @@ def infer_source(path, root, session=None):
 
 
 def describe_directory(root, max_items=12):
-    """Ringkasan isi folder untuk membantu mendiagnosis struktur dataset yang tidak dikenali."""
     root = Path(root)
     if not root.exists():
         return f"Folder {root} tidak ada."
-    audio = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS)
-    others = sum(1 for p in root.rglob("*") if p.is_file()) - len(audio)
-    lines = [f"Folder {root}: {len(audio)} berkas audio, {others} berkas lain."]
-    top = sorted(p for p in root.iterdir())[:max_items]
-    for p in top:
+    files = [p for p in root.rglob("*") if p.is_file()]
+    audio = sorted(p for p in files if p.suffix.lower() in AUDIO_EXTENSIONS)
+    lines = [f"Folder {root}: {len(audio)} berkas audio, {len(files) - len(audio)} berkas lain."]
+    for p in sorted(root.iterdir())[:max_items]:
         n = sum(1 for q in audio if p == q or p in q.parents)
         lines.append(f"  {p.name}{'/' if p.is_dir() else ''}: {n} berkas audio")
     if audio:
-        lines.append("Contoh jalur berkas audio:")
+        lines.append("Contoh:")
         lines += [f"  {q.relative_to(root)}" for q in audio[:_MAX_EXAMPLES]]
     return "\n".join(lines)
 
 
+def _note(report, key, value):
+    report[key] += 1
+    examples = report[f"contoh_{key}"]
+    if len(examples) < _MAX_EXAMPLES:
+        examples.append(value)
+
+
 def discover_audio_files(root, chords=CHORDS):
-    """Menelusuri root secara rekursif. Mengembalikan (daftar rekaman, laporan penyaringan)."""
     root = Path(root)
-    report = {
-        "total_audio": 0, "dipakai": 0, "kunci_lain": 0, "ambigu": 0, "tanpa_label": 0, "tanpa_sesi": 0,
-        "contoh_ambigu": [], "contoh_tanpa_label": [], "contoh_tanpa_sesi": [],
-    }
+    report = {"total_audio": 0, "dipakai": 0, "kunci_lain": 0, "ambigu": 0, "tanpa_label": 0, "tanpa_sesi": 0,
+              "contoh_ambigu": [], "contoh_tanpa_label": [], "contoh_tanpa_sesi": []}
     records = []
     if not root.exists():
         return records, report
@@ -135,25 +107,19 @@ def discover_audio_files(root, chords=CHORDS):
         label = parse_label(path, root, chords)
         rel = path.relative_to(root).as_posix()
         if label is None:
-            report["tanpa_label"] += 1
-            if len(report["contoh_tanpa_label"]) < _MAX_EXAMPLES:
-                report["contoh_tanpa_label"].append(rel)
+            _note(report, "tanpa_label", rel)
         elif label == _OTHER:
             report["kunci_lain"] += 1
         elif label == _AMBIGUOUS:
-            report["ambigu"] += 1
-            if len(report["contoh_ambigu"]) < _MAX_EXAMPLES:
-                report["contoh_ambigu"].append(rel)
+            _note(report, "ambigu", rel)
         else:
             session = parse_session(path, label)
             if session is None:
-                report["tanpa_sesi"] += 1
-                if len(report["contoh_tanpa_sesi"]) < _MAX_EXAMPLES:
-                    report["contoh_tanpa_sesi"].append(rel)
+                _note(report, "tanpa_sesi", rel)
             records.append({
                 "path": path, "name": rel, "label": label,
-                # Berkas tanpa sesi menjadi kelompok tersendiri agar tetap dapat dibagi per kelompok.
-                "session": session if session is not None else f"berkas:{rel}",
+                # berkas tanpa sesi dijadikan kelompok sendiri
+                "session": session or f"berkas:{rel}",
                 "source": infer_source(path, root, session),
             })
             report["dipakai"] += 1
@@ -162,8 +128,6 @@ def discover_audio_files(root, chords=CHORDS):
 
 @dataclass
 class Dataset:
-    """Klip dataset yang sudah dinormalisasi dan dipotong senyapnya, beserta metadata."""
-
     signals: list
     labels: np.ndarray
     sources: np.ndarray
@@ -181,68 +145,60 @@ class Dataset:
 
     @property
     def fingerprint(self):
-        """Sidik jari dataset untuk memastikan notebook berikutnya memakai data yang sama."""
         digest = hashlib.sha1()
-        for name, label, source, session, sig in zip(self.names, self.labels, self.sources, self.sessions, self.signals):
-            digest.update(f"{name}|{label}|{source}|{session}|{len(sig)};".encode())
+        for row in zip(self.names, self.labels, self.sources, self.sessions, self.signals):
+            digest.update(f"{row[0]}|{row[1]}|{row[2]}|{row[3]}|{len(row[4])};".encode())
         return digest.hexdigest()
 
     def get_raw(self, i):
-        """Sinyal mentah klip ke-i (sebelum normalisasi dan pemotongan senyap)."""
         return load_audio_file(self.paths[i], SAMPLE_RATE)
 
 
-def load_dataset(root=DATA_RAW_DIR, chords=CHORDS, top_db=TOP_DB, verbose=True):
-    """Memuat dataset Kaggle yang sudah diunduh ke folder root (bawaan: data/raw/).
+def _read(path, top_db):
+    try:
+        rate = int(librosa.get_samplerate(str(path)))
+        y = load_audio_file(path, SAMPLE_RATE)
+    except Exception as exc:
+        return None, type(exc).__name__
+    if y.size == 0 or not np.all(np.isfinite(y)) or float(np.max(np.abs(y))) < SILENCE_PEAK:
+        return None, "senyap atau tidak valid"
+    return (rate, len(y) / SAMPLE_RATE, trim_signal(y, top_db)), None
 
-    Tidak ada pengunduhan otomatis dan tidak ada data pengganti. Bila folder
-    kosong, label tidak dapat dikenali, atau suatu kelas hampir kosong, fungsi
-    ini berhenti dengan keterangan struktur folder agar penyebabnya mudah dicari.
-    """
+
+def load_dataset(root=DATA_RAW_DIR, chords=CHORDS, top_db=TOP_DB, verbose=True):
     root = Path(root)
     records, report = discover_audio_files(root, chords)
     if not records:
         raise FileNotFoundError(
-            f"Tidak ada berkas audio berlabel pada {root}.\n{describe_directory(root)}\n"
-            f"Contoh berkas tanpa label: {report['contoh_tanpa_label']}\n"
-            "Letakkan dataset Guitar Chords V3 yang sudah diunduh pada folder tersebut. "
-            "Nama folder atau nama berkas harus memuat nama kunci (Am, Bb, Bdim, C, Dm, Em, F, G)."
+            f"Tidak ada berkas audio berlabel di {root}.\n{describe_directory(root)}\n"
+            "Nama folder atau berkas harus memuat nama kunci (Am, Bb, Bdim, C, Dm, Em, F, G)."
         )
-    signals, kept, rates, gagal = [], [], [], []
-    for n, rec in enumerate(records, start=1):
-        if verbose and n % 500 == 0:
-            print(f"Memuat berkas {n} dari {len(records)}")
-        try:
-            rate = int(librosa.get_samplerate(str(rec["path"])))
-            y = load_audio_file(rec["path"], SAMPLE_RATE)
-        except Exception as exc:
-            gagal.append(f"{rec['name']} ({type(exc).__name__})")
-            continue
-        if y.size == 0 or not np.all(np.isfinite(y)) or float(np.max(np.abs(y))) < SILENCE_PEAK:
-            gagal.append(f"{rec['name']} (senyap atau tidak valid)")
-            continue
-        rec["duration"] = len(y) / SAMPLE_RATE
-        signals.append(trim_signal(y, top_db))
-        kept.append(rec)
-        rates.append(rate)
-    report = dict(report, gagal_dimuat=len(gagal), contoh_gagal=gagal[:_MAX_EXAMPLES])
+    if verbose:
+        print(f"Memuat {len(records)} berkas")
+    results = Parallel(n_jobs=-1, prefer="threads")(delayed(_read)(r["path"], top_db) for r in records)
+
+    kept, loaded, gagal = [], [], []
+    for rec, (data, err) in zip(records, results):
+        if data is None:
+            gagal.append(f"{rec['name']} ({err})")
+        else:
+            kept.append(rec)
+            loaded.append(data)
+    report.update(gagal_dimuat=len(gagal), contoh_gagal=gagal[:_MAX_EXAMPLES])
 
     labels = np.array([r["label"] for r in kept])
     counts = class_counts(labels, chords)
     if min(counts.values()) < 10:
-        raise ValueError(
-            f"Setiap kelas memerlukan minimal 10 klip yang berhasil dimuat, tetapi diperoleh {counts}.\n"
-            f"{describe_directory(root)}\nLaporan penyaringan: {report}"
-        )
+        raise ValueError(f"Setiap kelas butuh minimal 10 klip, didapat {counts}.\n{describe_directory(root)}")
     return Dataset(
-        signals=signals,
+        signals=[d[2] for d in loaded],
         labels=labels,
         sources=np.array([r["source"] for r in kept]),
         sessions=np.array([r["session"] for r in kept]),
         names=np.array([r["name"] for r in kept]),
         paths=np.array([str(r["path"]) for r in kept]),
-        durations=np.array([r["duration"] for r in kept], dtype=float),
-        sample_rates=np.array(rates, dtype=int),
+        durations=np.array([d[1] for d in loaded], dtype=float),
+        sample_rates=np.array([d[0] for d in loaded], dtype=int),
         root=str(root),
         dataset_label=DATASET_LABEL,
         report=report,
@@ -250,11 +206,11 @@ def load_dataset(root=DATA_RAW_DIR, chords=CHORDS, top_db=TOP_DB, verbose=True):
 
 
 def class_counts(labels, chords=CHORDS):
-    return {c: int(np.sum(np.asarray(labels) == c)) for c in chords}
+    labels = np.asarray(labels)
+    return {c: int(np.sum(labels == c)) for c in chords}
 
 
 def save_features(ds, X, clip_duration):
-    """Menyimpan matriks fitur (tanpa pickle) dan metadata dataset."""
     DATA_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         FEATURES_PATH,
@@ -264,18 +220,16 @@ def save_features(ds, X, clip_duration):
         sesi=np.asarray(ds.sessions, dtype=str),
         nama=np.asarray(ds.names, dtype=str),
     )
-    sesi_per_sumber = {
-        str(s): int(len(np.unique(ds.sessions[ds.sources == s]))) for s in np.unique(ds.sources)
-    }
+    sources = np.unique(ds.sources)
     meta = {
         "dataset_label": ds.dataset_label,
         "data_dir": ds.root,
         "fingerprint": ds.fingerprint,
-        "n_sampel": int(len(ds)),
+        "n_sampel": len(ds),
         "jumlah_per_kelas": class_counts(ds.labels),
-        "jumlah_per_sumber": {str(s): int(np.sum(ds.sources == s)) for s in np.unique(ds.sources)},
+        "jumlah_per_sumber": {str(s): int(np.sum(ds.sources == s)) for s in sources},
         "jumlah_sesi": int(len(np.unique(ds.sessions))),
-        "jumlah_sesi_per_sumber": sesi_per_sumber,
+        "jumlah_sesi_per_sumber": {str(s): int(len(np.unique(ds.sessions[ds.sources == s]))) for s in sources},
         "clip_duration": float(clip_duration),
         "dimensi_fitur": int(np.asarray(X).shape[1]),
         "laporan_penyaringan": ds.report,
@@ -286,14 +240,11 @@ def save_features(ds, X, clip_duration):
 
 
 def load_features():
-    """Memuat fitur dan metadata yang dihasilkan notebook 01.
-
-    Mengembalikan (X, label, sumber, sesi, nama, metadata).
-    """
+    """Mengembalikan (X, label, sumber, sesi, nama, meta) dari notebook 01."""
     if not FEATURES_PATH.exists() or not META_PATH.exists():
-        raise FileNotFoundError("Berkas fitur belum ada. Jalankan notebook 01_data_dan_fitur.ipynb terlebih dahulu.")
+        raise FileNotFoundError("Fitur belum ada, jalankan notebook 01 dulu.")
     with np.load(FEATURES_PATH, allow_pickle=False) as z:
         if "sesi" not in z.files:
-            raise ValueError("Berkas fitur belum memuat sesi rekaman. Jalankan ulang notebook 01_data_dan_fitur.ipynb.")
-        X, y, sumber, sesi, nama = z["X"], z["y"], z["sumber"], z["sesi"], z["nama"]
+            raise ValueError("fitur.npz versi lama, jalankan ulang notebook 01.")
+        X, y, sumber, sesi, nama = (z[k] for k in ("X", "y", "sumber", "sesi", "nama"))
     return X, y, sumber, sesi, nama, load_json(META_PATH)
