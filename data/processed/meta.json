@@ -22,9 +22,9 @@
   "clip_duration": 3.74,
   "dimensi_fitur": 50,
   "laporan_penyaringan": {
-    "total_audio": 1760,
+    "total_audio": 1100,
     "dipakai": 1100,
-    "kunci_lain": 660,
+    "kunci_lain": 0,
     "ambigu": 0,
     "tanpa_label": 0,
     "tanpa_sesi": 0,
