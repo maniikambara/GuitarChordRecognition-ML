@@ -19,11 +19,13 @@ __all__ = [
 
 
 def encode_labels(labels, chords=CHORDS):
+    """Nama kunci ke indeks (C = 0, Am = 1, G = 2, Em = 3, Dm = 4)."""
     index = {c: i for i, c in enumerate(chords)}
     return np.array([index[str(label)] for label in labels], dtype=int)
 
 
 def decode_labels(codes, chords=CHORDS):
+    """Indeks ke nama kunci."""
     return np.array([chords[int(c)] for c in codes])
 
 
@@ -37,6 +39,7 @@ def split_indices(y_encoded, groups=None, test_size=TEST_SIZE, seed=RANDOM_STATE
 
 
 def cv_splitter(groups=None, n_splits=CV_FOLDS, seed=RANDOM_STATE):
+    """StratifiedGroupKFold bila groups ada, StratifiedKFold bila tidak."""
     cls = StratifiedKFold if groups is None else StratifiedGroupKFold
     return cls(n_splits=n_splits, shuffle=True, random_state=seed)
 
@@ -57,6 +60,7 @@ SVM_GRID = [
 
 
 def make_pipeline(algo, params=None, probability=False):
+    """Pipeline StandardScaler lalu KNN atau SVM."""
     if algo == "knn":
         clf = KNeighborsClassifier()
     elif algo == "svm":
@@ -70,6 +74,7 @@ def make_pipeline(algo, params=None, probability=False):
 
 def grid_search(algo, X_train, y_train, groups=None, n_jobs=-1):
     # SVM dicari tanpa probability (lebih cepat); probabilitas dilatih di model akhir
+    """GridSearchCV dengan skor F1 macro dan lipatan per gitar."""
     search = GridSearchCV(
         make_pipeline(algo),
         KNN_GRID if algo == "knn" else SVM_GRID,
@@ -84,6 +89,7 @@ _BUNDLE_KEYS = {"models", "model_terbaik", "feature_set", "config", "chords", "d
 
 
 def build_bundle(models, best_key, feature_set, clip_duration, dataset_label, fingerprint, alasan=""):
+    """Kumpulkan model, konfigurasi, dan metadata menjadi satu berkas model."""
     return {
         "models": models,
         "model_terbaik": best_key,
@@ -98,6 +104,7 @@ def build_bundle(models, best_key, feature_set, clip_duration, dataset_label, fi
 
 
 def save_bundle(bundle, path=MODEL_PATH):
+    """Simpan berkas model dengan joblib."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(bundle, path)
@@ -105,6 +112,7 @@ def save_bundle(bundle, path=MODEL_PATH):
 
 def load_bundle(path=MODEL_PATH):
     # joblib = pickle, hanya muat model hasil notebook 02 sendiri
+    """Muat berkas model dan beri peringatan bila versi scikit-learn berbeda."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"{path.name} belum ada, jalankan notebook 01 dan 02.")
@@ -123,4 +131,5 @@ def load_bundle(path=MODEL_PATH):
 
 
 def resolve_model_key(bundle, model_key):
+    """Terjemahkan pilihan 'terbaik' ke knn atau svm."""
     return bundle["model_terbaik"] if model_key == "terbaik" else model_key

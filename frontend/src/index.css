@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f5f6fb;
+  --card: #ffffff;
+  --subtle: #f8f9fd;
+  --border: #e6e8f2;
+  --ink: #14162b;
+  --muted: #6b6f8a;
+  --accent: #5b5bd6;
+  --accent-h: #4a4ac4;
+  --tint: #ececfd;
+  --ramp0: #f5f6fb;
+  --shadow: 0 1px 2px rgba(20, 22, 43, 0.04), 0 8px 24px -12px rgba(20, 22, 43, 0.1);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  color: var(--ink);
+  background: var(--bg);
+}
+.dark {
+  --bg: #0e1020;
+  --card: #161929;
+  --subtle: #1b1e31;
+  --border: #262a40;
+  --ink: #eef0fa;
+  --muted: #9195b3;
+  --tint: #25265a;
+  --ramp0: #1b1e31;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+body { margin: 0; background: var(--bg); transition: background 0.2s; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow); }
+.tnum { font-variant-numeric: tabular-nums; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.wave-bar { transform-origin: center; animation: wave 1.1s ease-in-out infinite; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fadeUp 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .wave-bar, .fade-up { animation: none; } }

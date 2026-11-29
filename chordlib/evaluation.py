@@ -8,15 +8,16 @@ from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_f
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 
 from .config import CHORDS, RANDOM_STATE, TIE_TOLERANCE
-from .features import shared_notes_matrix
+from .features import pitch_class_template, shared_notes_matrix
 
 __all__ = [
-    "evaluate_model", "confusion_pairs", "pairs_correlation", "select_best",
-    "add_gaussian_noise", "five_by_two_cv_ttest",
+    "evaluate_model", "confusion_pairs", "pairs_correlation", "select_best", "template_baseline",
+    "mcnemar_test", "add_gaussian_noise", "five_by_two_cv_ttest",
 ]
 
 
 def evaluate_model(model, X_test, y_test, chords=CHORDS):
+    """Akurasi, precision, recall, F1 per kelas dan macro, confusion matrix, waktu prediksi."""
     labels = list(range(len(chords)))
     t0 = time.perf_counter()
     y_pred = model.predict(X_test)
@@ -53,6 +54,7 @@ def confusion_pairs(cm, chords=CHORDS):
 
 
 def pairs_correlation(pairs):
+    """Korelasi Spearman jumlah pertukaran vs nada bersama; None bila tidak terdefinisi."""
     x = [p["nada_bersama"] for p in pairs]
     y = [p["pertukaran"] for p in pairs]
     if len(set(x)) < 2 or len(set(y)) < 2:
@@ -62,19 +64,41 @@ def pairs_correlation(pairs):
 
 
 def select_best(candidates, tol=TIE_TOLERANCE):
-    """F1 macro CV tertinggi; bila selisih <= tol, akurasi uji; lalu waktu prediksi."""
+    """F1 macro CV tertinggi; bila selisih <= tol, simpangan baku CV terkecil. Data uji tidak dipakai."""
     top = max(c["cv_f1_macro"] for c in candidates)
     pool = [c for c in candidates if top - c["cv_f1_macro"] <= tol]
     if len(pool) == 1:
         return pool[0], "F1 macro validasi silang tertinggi."
-    best_acc = max(c["accuracy"] for c in pool)
-    pool = [c for c in pool if best_acc - c["accuracy"] <= 1e-9]
-    if len(pool) == 1:
-        return pool[0], f"F1 macro validasi silang selisih <= {tol}, dipilih akurasi uji tertinggi."
-    return min(pool, key=lambda c: c["waktu_prediksi_ms"]), "F1 dan akurasi setara, dipilih prediksi tercepat."
+    # pemutus seri harus deterministik: SB CV lebih kecil, lalu F1 CV, lalu urutan skenario
+    best = min(pool, key=lambda c: (c["cv_f1_std"], -c["cv_f1_macro"], c["skenario"], c["algoritma"]))
+    return best, f"F1 macro validasi silang selisih <= {tol}, dipilih yang paling stabil antarlipatan."
+
+
+def template_baseline(X, chords=CHORDS):
+    """Skenario dasar: kunci dengan templat (Tabel 2) paling mirip rerata chroma, kemiripan kosinus."""
+    chroma = np.asarray(X, dtype=float)[:, :12]
+    T = np.array([pitch_class_template(c) for c in chords], dtype=float)
+    norms = np.maximum(np.linalg.norm(chroma, axis=1, keepdims=True), 1e-12)
+    return ((chroma / norms) @ (T / np.linalg.norm(T, axis=1, keepdims=True)).T).argmax(axis=1)
+
+
+def mcnemar_test(y_true, pred_a, pred_b):
+    """Uji McNemar dengan koreksi kontinuitas dan uji binomial eksak (persamaan 36)."""
+    ok_a, ok_b = np.asarray(pred_a) == y_true, np.asarray(pred_b) == y_true
+    n01, n10 = int(np.sum(~ok_a & ok_b)), int(np.sum(ok_a & ~ok_b))
+    n = n01 + n10
+    chi2 = 0.0 if n == 0 else max(abs(n01 - n10) - 1, 0) ** 2 / n
+    return {
+        "a_benar_b_benar": int(np.sum(ok_a & ok_b)), "a_benar_b_salah": n10,
+        "a_salah_b_benar": n01, "a_salah_b_salah": int(np.sum(~ok_a & ~ok_b)),
+        "chi2": float(chi2),
+        "p": 1.0 if n == 0 else float(stats.chi2.sf(chi2, df=1)),
+        "p_eksak": 1.0 if n == 0 else float(stats.binomtest(min(n01, n10), n, 0.5).pvalue),
+    }
 
 
 def add_gaussian_noise(y, snr_db, rng):
+    """Tambahkan derau Gaussian dengan SNR tertentu (dB)."""
     power = float(np.mean(np.square(y, dtype=np.float64)))
     if power <= 0.0:
         return y

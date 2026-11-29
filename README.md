@@ -15,34 +15,54 @@ chordlib/          config, data_loader, preprocessing, features, model,
 02_pelatihan_dan_evaluasi.ipynb
 03_ketahanan_dan_uji_statistik.ipynb
 app.py             Streamlit: Klasifikasi, Perbandingan Model, Riwayat
-artifacts/         model, hasil evaluasi, basis data SQLite
+frontend/          antarmuka dari desain Figma (React + Tailwind), build ada di frontend/build
+artifacts/         model, hasil evaluasi, basis data SQLite, rekaman contoh
 data/processed/    fitur.npz, meta.json
 ```
 
+## Instalasi dan menjalankan
+
+Python 3.12. Versi pustaka di `requirements.txt` dikunci; versi lain (misalnya scikit-learn 1.9) menghasilkan susunan gitar uji yang berbeda.
+
 ```
 pip install -r requirements.txt
+```
+
+Notebook dijalankan berurutan 01, 02, 03 dengan kernel dari lingkungan yang sama. Aplikasi hanya butuh `chordlib/` dan `artifacts/`:
+
+```
 streamlit run app.py --server.maxUploadSize 10
 ```
 
-Notebook dijalankan berurutan 01, 02, 03.
+Unggahan harus .wav, paling besar 10 MB, durasi 0,5 sampai 30 detik.
+
+Antarmuka dibangun dari desain Figma sebagai komponen Streamlit. Build-nya sudah ada di `frontend/build`, jadi Node.js hanya diperlukan bila tampilan diubah:
+
+```
+cd frontend
+npm install
+npm run build
+```
 
 ## Metode
 
 - Audio mono 22.050 Hz, normalisasi puncak, potong senyap 30 dB, durasi diseragamkan ke median (3,74 detik).
 - Fitur: chroma 12 + MFCC 13, diringkas mean dan std menjadi 50 dimensi.
 - GridSearchCV 5 lipatan per gitar, skor F1 macro, 36 kombinasi per algoritma.
-- Model terbaik: F1 macro CV tertinggi; bila selisih <= 0,01, akurasi uji, lalu waktu prediksi.
+- Model terbaik: F1 macro CV tertinggi; bila selisih <= 0,01, yang simpangan baku CV-nya paling kecil. Data uji tidak dipakai untuk memilih.
+- Skenario dasar: templat biner kunci yang paling mirip rerata chroma (kemiripan kosinus), tanpa pelatihan.
 
 ## Hasil
 
-| Fitur | Algoritma | F1 macro CV | Akurasi uji |
-| --- | --- | --- | --- |
-| Chroma | KNN | 0,922 | 0,982 |
-| Chroma | SVM | 0,937 | 0,982 |
-| MFCC | KNN | 0,678 | 0,682 |
-| MFCC | SVM | 0,715 | 0,727 |
-| Chroma + MFCC | KNN | 0,932 | 0,986 |
-| Chroma + MFCC | SVM | 0,951 | 0,982 |
+| Fitur | Algoritma | F1 macro CV | Akurasi uji | F1 macro uji |
+| --- | --- | --- | --- | --- |
+| Rerata chroma | Templat (dasar) | - | 0,923 | 0,923 |
+| Chroma | KNN | 0,922 ± 0,041 | 0,982 | 0,982 |
+| Chroma | SVM | 0,937 ± 0,039 | 0,982 | 0,982 |
+| MFCC | KNN | 0,678 ± 0,031 | 0,682 | 0,685 |
+| MFCC | SVM | 0,715 ± 0,057 | 0,727 | 0,727 |
+| Chroma + MFCC | KNN | 0,932 ± 0,042 | 0,986 | 0,986 |
+| Chroma + MFCC | SVM | 0,951 ± 0,027 | 0,982 | 0,982 |
 
 Model terbaik SVM RBF (C 10, gamma scale) dengan fitur gabungan.
 
@@ -53,13 +73,15 @@ Model terbaik SVM RBF (C 10, gamma scale) dengan fitur gabungan.
 | Derau SNR 20 dB | 0,816 | 0,804 |
 | Derau SNR 10 dB | 0,733 | 0,750 |
 
-Uji 5x2 cv: t = -16,97, p < 0,0001 (SVM lebih tinggi rata-rata 0,028).
+- Uji McNemar KNN vs SVM pada data uji: χ² = 0, p = 1,000 (tidak berbeda bermakna).
+- Uji 5x2 cv pada data latih: t = -16,97, p < 0,0001 (SVM lebih tinggi rata-rata 0,028).
 
 ## Catatan
 
 - Data uji hanya 11 gitar, sehingga akurasi uji ikut dipengaruhi gitar yang terpilih. F1 macro CV lebih stabil.
-- Kesalahan pada data uji hanya 3 (KNN) dan 4 (SVM) klip, terlalu sedikit untuk analisis pasangan kunci yang tertukar.
-- Pembagian dipisah per gitar, bukan per pemain; beberapa pemain merekam lebih dari satu gitar.
+- Kesalahan pada data uji hanya 3 (KNN) dan 4 (SVM) klip, semuanya dari gitar asli, terlalu sedikit untuk analisis pasangan kunci yang tertukar.
+- Skor keyakinan KNN = proporsi bobot tetangga; SVM = jumlah suara one-vs-one / 4 (persamaan 24 dan 33 laporan).
+- Basis data mengikuti Tabel 8 laporan; entitas SKENARIO digabung ke kolom `jenis_fitur` pada `model_klasifikasi`.
 - `chord_classifier.joblib` berformat pickle, jangan memuat berkas dari sumber yang tidak dipercaya.
 
 ## Kelompok 5

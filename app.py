@@ -1,19 +1,33 @@
+import base64
 import sqlite3
+from datetime import datetime
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import pandas as pd
+import numpy as np
+import soundfile as sf
 import streamlit as st
+import streamlit.components.v1 as components
 
 import chordlib as cl
 
-MODEL_CHOICES = {"KNN": "knn", "SVM": "svm", "Model terbaik": "terbaik"}
-MAX_MB = cl.MAX_UPLOAD_BYTES // 2**20
-TIME_TARGET_SECONDS = 5.0
+FRONTEND = cl.BASE_DIR / "frontend" / "build"
+SAMPLE_PATH = cl.ARTIFACT_DIR / "contoh" / "Am_AcusticPlug28_1.wav"
+MODEL_MAP = {"auto": "terbaik", "KNN": "knn", "SVM": "svm"}
+CHROMA_FRAMES = 48
 
-st.set_page_config(page_title="Klasifikasi Kunci Gitar", page_icon=":material/music_note:", layout="wide")
+st.set_page_config(page_title="Klasifikasi Kunci Gitar", page_icon=":material/music_note:", layout="wide",
+                   initial_sidebar_state="collapsed")
+
+# Antarmuka dibuat dari desain Figma (frontend/), Streamlit hanya menjadi wadah dan backend.
+st.html("""<style>
+header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"], footer { display: none !important; }
+.stApp, [data-testid="stMain"] { background: #f5f6fb; overflow: hidden; }
+[data-testid="stMainBlockContainer"], .block-container { padding: 0 !important; max-width: 100% !important; }
+[data-testid="stVerticalBlock"] { gap: 0 !important; }
+iframe[title*="chord_ui"] { display: block; width: 100%; height: 100vh !important; border: 0; }
+</style>""")
+
+chord_ui = components.declare_component("chord_ui", path=str(FRONTEND))
 
 
 @st.cache_resource(show_spinner=False)
@@ -23,9 +37,22 @@ def _load_bundle(path_str, mtime):
 
 
 def get_bundle():
-    if not cl.MODEL_PATH.exists():
+    """Model tersimpan, atau None bila belum ada atau rusak."""
+    try:
+        return _load_bundle(str(cl.MODEL_PATH), cl.MODEL_PATH.stat().st_mtime) if cl.MODEL_PATH.exists() else None
+    except Exception:
         return None
-    return _load_bundle(str(cl.MODEL_PATH), cl.MODEL_PATH.stat().st_mtime)
+
+
+@st.cache_data(show_spinner=False)
+def load_sample(path_str, mtime):
+    """Rekaman contoh untuk tombol demo: metadata dan data URL untuk pemutar."""
+    data = open(path_str, "rb").read()
+    info = sf.info(path_str)
+    return data, {
+        "name": SAMPLE_PATH.name, "size": len(data), "duration": info.frames / info.samplerate,
+        "url": "data:audio/wav;base64," + base64.b64encode(data).decode(),
+    }
 
 
 def read_json_or_none(path):
@@ -35,205 +62,115 @@ def read_json_or_none(path):
         return None
 
 
-def show_figure(fig):
-    fig.tight_layout()
-    st.pyplot(fig)
-    plt.close(fig)
+def chroma_grid(chroma):
+    """Ringkas kromagram (12 x T) menjadi 12 x 48 kolom untuk grid di antarmuka."""
+    cols = np.array_split(np.arange(chroma.shape[1]), min(CHROMA_FRAMES, chroma.shape[1]))
+    return np.round(np.stack([chroma[:, c].mean(axis=1) for c in cols], axis=1), 4).tolist()
 
 
-def show_result(result):
-    label = cl.ALGO_LABELS[result["model"]]
-    st.subheader("Hasil klasifikasi")
-    st.text(f"Berkas: {result['nama']}")
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Kunci prediksi", result["kunci"])
-    c2.metric("Skor keyakinan", f"{result['keyakinan']:.1%}")
-    c3.metric("Model", label)
-
-    if result["waktu_detik"] > TIME_TARGET_SECONDS:
-        st.warning(f"Waktu proses {result['waktu_detik']:.1f} detik, melebihi target {TIME_TARGET_SECONDS:.0f} detik.")
-    else:
-        st.caption(f"Waktu proses: {result['waktu_detik']:.2f} detik.")
-    if result["riwayat_gagal"]:
-        st.warning("Hasil tidak tercatat ke riwayat.")
-
-    left, right = st.columns(2)
-    with left:
-        fig, ax = plt.subplots(figsize=(5, 3))
-        cl.plot_waveform(ax, result["klip"], cl.SAMPLE_RATE, "Waveform setelah pra pemrosesan")
-        show_figure(fig)
-    with right:
-        fig, ax = plt.subplots(figsize=(5, 3))
-        cl.plot_chromagram(ax, result["chroma"], cl.SAMPLE_RATE, "Kromagram")
-        show_figure(fig)
-
-    st.subheader("Skor setiap kelas")
-    scores = pd.DataFrame({"Kunci": list(result["skor"]), "Skor": list(result["skor"].values())})
-    st.bar_chart(scores.set_index("Kunci"))
-    st.dataframe(scores.sort_values("Skor", ascending=False).round(4), hide_index=True)
-    if label == "KNN":
-        st.caption("Skor KNN = proporsi suara tetangga terdekat.")
-    else:
-        st.caption("Skor SVM = estimasi probabilitas, tidak bisa dibandingkan langsung dengan skor KNN.")
-        if result["label_proba_berbeda"]:
-            st.caption("Label SVM diambil dari fungsi keputusan, jadi bisa berbeda dari probabilitas tertinggi.")
+def handle_request(req, bundle, sample_bytes):
+    """Proses permintaan klasifikasi dari antarmuka dan kembalikan jawaban untuknya."""
+    out = {"id": req["id"], "ok": False}
+    if bundle is None:
+        return {**out, "error": "model"}
+    try:
+        data = sample_bytes if req.get("sample") else base64.b64decode(req.get("data") or "")
+        res = cl.classify_upload(bundle, data, req.get("name") or "rekaman.wav", MODEL_MAP.get(req.get("model"), "terbaik"))
+    except cl.AudioValidationError as exc:
+        return {**out, "error": exc.kind}
+    except Exception:
+        return {**out, "error": "rusak"}
+    return {**out, "ok": True, "result": {
+        "chord": res["kunci"], "score": res["keyakinan"] * 100, "model": cl.ALGO_LABELS[res["model"]],
+        "scores": res["skor"], "chroma": chroma_grid(res["chroma"]), "duration": len(res["klip"]) / cl.SAMPLE_RATE,
+    }}
 
 
-def page_classify():
-    st.header("Klasifikasi kunci gitar")
-    st.write(
-        f"Unggah rekaman .wav berisi satu kunci (maks. {MAX_MB} MB, min. {cl.MIN_DURATION} detik). "
-        f"Kunci yang dikenali: {', '.join(bundle['chords'])}."
-    )
-
-    uploaded = st.file_uploader("Berkas rekaman (.wav)", type=None, key="uploader")
-    model_label = st.radio("Model", list(MODEL_CHOICES), horizontal=True)
-
-    if st.button("Klasifikasi", type="primary"):
-        st.session_state.pop("hasil", None)
-        if uploaded is None:
-            st.warning("Unggah berkas .wav terlebih dahulu.")
-        else:
-            try:
-                if uploaded.size > cl.MAX_UPLOAD_BYTES:
-                    raise cl.AudioValidationError(f"Ukuran berkas melebihi batas {MAX_MB} MB.")
-                with st.spinner("Memproses audio..."):
-                    st.session_state["hasil"] = cl.classify_upload(
-                        bundle, uploaded.getvalue(), uploaded.name, MODEL_CHOICES[model_label]
-                    )
-            except cl.AudioValidationError as exc:
-                st.error(str(exc))
-            except Exception:
-                st.error("Terjadi kesalahan saat memproses audio. Coba berkas lain.")
-
-    if "hasil" in st.session_state:
-        show_result(st.session_state["hasil"])
-
-
-def page_compare():
-    st.header("Perbandingan model")
+def comparison(bundle):
+    """Tabel kinerja, confusion matrix, McNemar, dan pasangan tertukar dari basis data dan hasil_evaluasi.json."""
+    empty = {"perf": [], "bestIndex": 0, "mcnemarP": None, "confusion": None, "pair": None}
+    if bundle is None:
+        return empty
     try:
         rows = cl.load_model_results()
-        n_split = cl.subset_counts()
     except (sqlite3.Error, OSError, KeyError, ValueError):
-        st.error("Hasil evaluasi di basis data tidak bisa dibaca. Jalankan ulang notebook 02.")
-        return
+        return empty
     by_key = {(r["fitur"], r["algoritma"]): r for r in rows}
     fs_star, best_algo = bundle["feature_set"], bundle["model_terbaik"]
-    if not all((fs_star, algo) in by_key for algo in cl.ALGO_LABELS):
-        st.info("Hasil evaluasi belum ada. Jalankan notebook 02.")
-        return
+    if not all((fs_star, a) in by_key for a in cl.ALGO_LABELS):
+        return empty
 
-    st.write(f"Model terbaik: {cl.ALGO_LABELS[best_algo]}, fitur {cl.FEATURE_LABELS[fs_star]}. {bundle.get('alasan', '')}")
-    st.caption(f"Data latih {n_split['latih']} klip, data uji {n_split['uji']} klip (80 : 20 per sesi rekaman).")
+    ev = read_json_or_none(cl.EVAL_PATH) or {}
+    if ev.get("fingerprint") != bundle.get("fingerprint"):
+        ev = {}
+    std = {(r["fitur"], r["algoritma"]): r.get("cv_f1_std") for r in ev.get("skenario", [])}
 
-    tab_metrics, tab_cm, tab_pairs, tab_robust = st.tabs(
-        ["Metrik", "Confusion matrix", "Pasangan tertukar", "Ketahanan dan uji statistik"]
-    )
-
-    with tab_metrics:
-        table = pd.DataFrame(rows).rename(columns={
-            "skenario": "Skenario", "dimensi": "Dimensi", "cv_f1_macro": "F1 macro CV", "accuracy": "Akurasi uji",
-            "precision_macro": "Presisi macro", "recall_macro": "Recall macro", "f1_macro": "F1 macro uji",
-            "waktu_latih_detik": "Waktu latih (detik)", "waktu_prediksi_ms": "Waktu prediksi (ms/klip)",
+    perf = []
+    dasar = (ev.get("skenario_dasar") or {}).get("uji")
+    if dasar:
+        perf.append({"sc": "Dasar", "model": "Templat kosinus", "feat": "Chroma", "cv": None,
+                     "acc": dasar["accuracy"] * 100, "prec": dasar["precision_macro"] * 100,
+                     "rec": dasar["recall_macro"] * 100, "f1": dasar["f1_macro"] * 100, "ms": None})
+    for r in rows:
+        s = std.get((r["fitur"], r["algoritma"]))
+        perf.append({
+            "sc": str(r["skenario"]), "model": cl.ALGO_LABELS[r["algoritma"]], "feat": cl.FEATURE_LABELS[r["fitur"]],
+            "cv": [r["cv_f1_macro"] * 100, s * 100] if s is not None else [r["cv_f1_macro"] * 100, 0.0],
+            "acc": r["accuracy"] * 100, "prec": r["precision_macro"] * 100, "rec": r["recall_macro"] * 100,
+            "f1": r["f1_macro"] * 100, "ms": r["waktu_prediksi_ms"],
         })
-        table.insert(1, "Fitur", table.pop("fitur").map(cl.FEATURE_LABELS))
-        table.insert(3, "Algoritma", table.pop("algoritma").map(cl.ALGO_LABELS))
-        st.dataframe(table.drop(columns=["best_params", "path_model", "confusion_matrix"]).round(4), hide_index=True)
+    best_index = next(i for i, p in enumerate(perf)
+                      if p["model"] == cl.ALGO_LABELS[best_algo] and p["feat"] == cl.FEATURE_LABELS[fs_star])
 
-    with tab_cm:
-        fs_options = [fs for fs in cl.FEATURE_SETS if any((fs, a) in by_key for a in cl.ALGO_LABELS)]
-        fs = st.selectbox("Kombinasi fitur", fs_options, index=fs_options.index(fs_star),
-                          format_func=cl.FEATURE_LABELS.get)
-        for col, algo in zip(st.columns(2), cl.ALGO_LABELS):
-            row = by_key.get((fs, algo))
-            if row is None:
-                continue
-            with col:
-                fig, ax = plt.subplots(figsize=(4.5, 4))
-                cl.plot_confusion_matrix(ax, row["confusion_matrix"], bundle["chords"],
-                                         f"{cl.ALGO_LABELS[algo]} (akurasi {row['accuracy']:.3f})")
-                show_figure(fig)
+    pairs = cl.confusion_pairs(by_key[(fs_star, best_algo)]["confusion_matrix"], bundle["chords"])
+    pair = None
+    if pairs[0]["pertukaran"] > 0:
+        a, b = pairs[0]["pasangan"].split(" dan ")
+        corr = cl.pairs_correlation(pairs)
+        pair = {"a": a, "b": b, "n": pairs[0]["pertukaran"],
+                "rho": corr["rho"] if corr else None, "p": corr["p"] if corr else None}
 
-    with tab_pairs:
-        algos = list(cl.ALGO_LABELS)
-        algo = st.radio("Model", algos, index=algos.index(best_algo), horizontal=True,
-                        format_func=cl.ALGO_LABELS.get, key="pairs_algo")
-        pair_rows = cl.confusion_pairs(by_key[(fs_star, algo)]["confusion_matrix"], bundle["chords"])
-        st.dataframe(pd.DataFrame(pair_rows).rename(columns={
-            "pasangan": "Pasangan kunci", "pertukaran": "Jumlah pertukaran",
-            "nada_bersama": "Nada bersama", "kemiripan_kosinus": "Kemiripan kosinus templat",
-        }), hide_index=True)
-        corr = cl.pairs_correlation(pair_rows)
-        if corr is None or sum(p["pertukaran"] for p in pair_rows) < 5:
-            st.caption("Kesalahan terlalu sedikit, korelasi tidak ditafsirkan.")
-        else:
-            st.caption(f"Spearman pertukaran vs nada bersama: rho = {corr['rho']:.3f}, p = {corr['p']:.3f}.")
-
-    with tab_robust:
-        rb = read_json_or_none(cl.ROBUST_PATH)
-        if rb is None:
-            st.info("Hasil ketahanan belum ada. Jalankan notebook 03.")
-            return
-        st.subheader("Skenario 4: lintas sumber rekaman")
-        if rb["lintas_sumber"]["tersedia"]:
-            st.dataframe(pd.DataFrame(rb["lintas_sumber"]["baris"]).round(4), hide_index=True)
-        else:
-            st.caption(rb["lintas_sumber"]["alasan"])
-        st.subheader("Skenario 5: derau Gaussian")
-        st.dataframe(pd.DataFrame(rb["derau"]).round(4), hide_index=True)
-        st.subheader("Uji 5x2 cv, KNN vs SVM")
-        t5 = rb["uji_5x2cv"]
-        p_text = "p < 0.0001" if t5["p"] < 1e-4 else f"p = {t5['p']:.4f}"
-        st.write(f"t = {t5['t']:.3f}, {p_text}. {t5['kesimpulan']}")
+    mc = ev.get("mcnemar")
+    return {
+        "perf": perf, "bestIndex": best_index, "mcnemarP": mc["p_eksak"] if mc else None,
+        "confusion": {cl.ALGO_LABELS[a]: by_key[(fs_star, a)]["confusion_matrix"] for a in cl.ALGO_LABELS},
+        "pair": pair,
+    }
 
 
-def page_history():
-    st.header("Riwayat prediksi")
+def history():
+    """Riwayat prediksi dari basis data, format waktu dd/mm/yyyy HH:MM."""
     try:
         rows = cl.list_history()
     except (sqlite3.Error, OSError):
-        st.error("Riwayat tidak bisa dibaca.")
-        return
-    if not rows:
-        st.info("Belum ada prediksi.")
-        return
-    df = pd.DataFrame(rows, columns=["Waktu", "Berkas", "Model", "Kunci prediksi", "Keyakinan"])
-    df["Keyakinan"] = df["Keyakinan"].map("{:.1%}".format)
-    st.dataframe(df, hide_index=True)
-    confirm = st.checkbox("Hapus seluruh riwayat")
-    if st.button("Hapus", disabled=not confirm):
-        cl.clear_history()
-        st.rerun()
+        return []
+    out = []
+    for i, (waktu, nama, model, kunci, skor) in enumerate(rows):
+        try:
+            waktu = datetime.fromisoformat(waktu).strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            pass
+        out.append({"id": len(rows) - i, "time": waktu, "file": nama, "model": model, "chord": kunci, "score": skor * 100})
+    return out
 
 
-st.title("Klasifikasi Kunci Gitar")
+bundle = get_bundle()
+sample_bytes, sample = (load_sample(str(SAMPLE_PATH), SAMPLE_PATH.stat().st_mtime)
+                        if SAMPLE_PATH.exists() else (None, None))
 
-try:
-    bundle = get_bundle()
-except Exception:
-    st.error("Berkas model rusak atau tidak kompatibel. Jalankan ulang notebook 01 dan 02.")
-    st.stop()
-if bundle is None:
-    st.error("Model belum ada. Jalankan notebook 01 dan 02 terlebih dahulu.")
-    st.stop()
+req = st.session_state.get("chord_ui")
+if isinstance(req, dict) and req.get("action") == "classify" and req.get("id") != st.session_state.get("handled"):
+    st.session_state["handled"] = req["id"]
+    st.session_state["response"] = handle_request(req, bundle, sample_bytes)
 
-for message in bundle.get("peringatan", []):
-    st.warning(message)
-
-best_key = bundle["model_terbaik"]
-st.caption(
-    f"{bundle['dataset_label']} | model terbaik {cl.ALGO_LABELS[best_key]} "
-    f"({cl.FEATURE_LABELS[bundle['feature_set']]}), akurasi uji "
-    f"{bundle['models'][best_key]['metrik_uji']['accuracy']:.1%}"
+chord_ui(
+    key="chord_ui",
+    default=None,
+    ready=bundle is not None,
+    history=history(),
+    sample=sample,
+    limits={"maxBytes": cl.MAX_UPLOAD_BYTES, "minDur": cl.MIN_DURATION, "maxDur": cl.MAX_DURATION,
+            "silence": cl.SILENCE_PEAK},
+    response=st.session_state.get("response"),
+    **comparison(bundle),
 )
-
-st.navigation(
-    [
-        st.Page(page_classify, title="Klasifikasi", icon=":material/music_note:", default=True),
-        st.Page(page_compare, title="Perbandingan Model", icon=":material/monitoring:", url_path="perbandingan-model"),
-        st.Page(page_history, title="Riwayat", icon=":material/history:", url_path="riwayat"),
-    ],
-    position="top",
-).run()

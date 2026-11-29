@@ -1,0 +1,12 @@
+[server]
+maxUploadSize = 10
+maxMessageSize = 50
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[theme]
+base = "light"
+backgroundColor = "#f5f6fb"
+primaryColor = "#5b5bd6"

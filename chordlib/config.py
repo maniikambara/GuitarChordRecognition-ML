@@ -10,9 +10,9 @@ __all__ = [
     "SOURCE_REAL", "SOURCE_SYNTH", "SOURCE_UNKNOWN",
     "SAMPLE_RATE", "N_FFT", "HOP_LENGTH", "TOP_DB", "N_MFCC", "N_CHROMA", "FEATURE_DIM",
     "FEATURE_SETS", "FEATURE_LABELS", "FEATURE_SCENARIO",
-    "MIN_DURATION", "MAX_CLIP_DURATION", "DEFAULT_CLIP_DURATION", "MAX_UPLOAD_BYTES", "SILENCE_PEAK",
+    "MIN_DURATION", "MAX_DURATION", "MAX_CLIP_DURATION", "DEFAULT_CLIP_DURATION", "MAX_UPLOAD_BYTES", "SILENCE_PEAK",
     "RANDOM_STATE", "TEST_SIZE", "CV_FOLDS", "TIE_TOLERANCE", "ALGO_LABELS",
-    "config_rows", "config_dict", "save_json", "load_json",
+    "REQUIRED_VERSIONS", "check_versions", "config_rows", "config_dict", "save_json", "load_json",
 ]
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -61,6 +61,7 @@ FEATURE_LABELS = {"chroma": "Chroma", "mfcc": "MFCC", "gabungan": "Chroma + MFCC
 FEATURE_SCENARIO = {"chroma": 1, "mfcc": 2, "gabungan": 3}
 
 MIN_DURATION = 0.5
+MAX_DURATION = 30.0
 MAX_CLIP_DURATION = 10.0
 DEFAULT_CLIP_DURATION = 2.0
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -74,7 +75,24 @@ TIE_TOLERANCE = 0.01
 ALGO_LABELS = {"knn": "KNN", "svm": "SVM"}
 
 
+# versi yang menghasilkan angka resmi; versi lain (mis. scikit-learn 1.9) memberi susunan gitar uji berbeda
+REQUIRED_VERSIONS = {"numpy": "2.2.6", "scipy": "1.15.3", "sklearn": "1.7.2", "librosa": "0.11.0"}
+
+
+def check_versions(strict=True):
+    """Bandingkan versi pustaka dengan REQUIRED_VERSIONS; error (strict) atau kembalikan daftar selisihnya."""
+    from importlib import import_module
+
+    beda = [f"{name} {import_module(name).__version__} (seharusnya {want})"
+            for name, want in REQUIRED_VERSIONS.items() if import_module(name).__version__ != want]
+    if beda and strict:
+        raise RuntimeError("Versi pustaka tidak sesuai requirements.txt: " + ", ".join(beda)
+                           + ". Pilih kernel dari lingkungan yang benar.")
+    return beda
+
+
 def config_rows(clip_duration=None):
+    """Baris Tabel 5 laporan untuk ditampilkan di notebook 01."""
     sr_text = f"{SAMPLE_RATE:,}".replace(",", ".")
     durasi = f"{clip_duration:.2f} detik" if clip_duration else "median durasi klip"
     return [
@@ -92,6 +110,7 @@ def config_rows(clip_duration=None):
 
 
 def config_dict(clip_duration):
+    """Konfigurasi yang disimpan bersama model supaya aplikasi memakai nilai yang sama."""
     return {
         "sample_rate": SAMPLE_RATE,
         "n_fft": N_FFT,
@@ -115,10 +134,12 @@ def _json_default(o):
 
 
 def save_json(obj, path):
+    """Simpan objek ke JSON, termasuk tipe numpy."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=_json_default), encoding="utf-8")
 
 
 def load_json(path):
+    """Baca berkas JSON."""
     return json.loads(Path(path).read_text(encoding="utf-8"))

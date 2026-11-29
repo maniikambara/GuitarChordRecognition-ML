@@ -64,6 +64,7 @@ def parse_session(path, label):
 
 
 def infer_source(path, root, session=None):
+    """Sumber rekaman: asli, sintetis, atau tidak diketahui."""
     tokens = {t.lower() for part in Path(path).relative_to(root).parts for t in _tokens(Path(part).stem)}
     if tokens & _SYNTH_TOKENS:
         return SOURCE_SYNTH
@@ -73,6 +74,7 @@ def infer_source(path, root, session=None):
 
 
 def describe_directory(root, max_items=12):
+    """Ringkasan isi folder untuk pesan error saat dataset tidak dikenali."""
     root = Path(root)
     if not root.exists():
         return f"Folder {root} tidak ada."
@@ -96,6 +98,7 @@ def _note(report, key, value):
 
 
 def discover_audio_files(root, chords=CHORDS):
+    """Cari berkas audio berlabel di root. Mengembalikan (rekaman, laporan penyaringan)."""
     root = Path(root)
     report = {"total_audio": 0, "dipakai": 0, "kunci_lain": 0, "ambigu": 0, "tanpa_label": 0, "tanpa_sesi": 0,
               "contoh_ambigu": [], "contoh_tanpa_label": [], "contoh_tanpa_sesi": []}
@@ -128,6 +131,7 @@ def discover_audio_files(root, chords=CHORDS):
 
 @dataclass
 class Dataset:
+    """Klip yang sudah dinormalisasi dan dipotong senyapnya beserta metadatanya."""
     signals: list
     labels: np.ndarray
     sources: np.ndarray
@@ -166,6 +170,7 @@ def _read(path, top_db):
 
 
 def load_dataset(root=DATA_RAW_DIR, chords=CHORDS, top_db=TOP_DB, verbose=True):
+    """Muat dataset dari data/raw dan saring lima kelas."""
     root = Path(root)
     records, report = discover_audio_files(root, chords)
     if not records:
@@ -206,11 +211,13 @@ def load_dataset(root=DATA_RAW_DIR, chords=CHORDS, top_db=TOP_DB, verbose=True):
 
 
 def class_counts(labels, chords=CHORDS):
+    """Jumlah klip per kelas."""
     labels = np.asarray(labels)
     return {c: int(np.sum(labels == c)) for c in chords}
 
 
 def save_features(ds, X, clip_duration):
+    """Simpan matriks fitur ke fitur.npz dan metadata ke meta.json."""
     DATA_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         FEATURES_PATH,
