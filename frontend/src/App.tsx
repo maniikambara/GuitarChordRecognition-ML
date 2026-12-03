@@ -689,9 +689,15 @@ const TABS: { v: Tab; l: string }[] = [
 
 export default function App({ args }: { args: Args }) {
   const [tab, setTab] = useState<Tab>('klasifikasi')
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const handleTabChange = (next: Tab) => {
+    setTab(next)
+    scrollRef.current?.scrollTo({ top: 0 })
+  }
 
   return (
-    <div className="min-h-screen text-[var(--ink)]">
+    <div ref={scrollRef} className="h-full overflow-y-auto text-[var(--ink)]">
       <TooltipLayer />
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
@@ -702,7 +708,7 @@ export default function App({ args }: { args: Args }) {
             <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">Klasifikasi Kunci Gitar</span>
           </div>
           <nav className="overflow-x-auto">
-            <Segmented label="Navigasi" value={tab} onChange={setTab} options={TABS} />
+            <Segmented label="Navigasi" value={tab} onChange={handleTabChange} options={TABS} />
           </nav>
         </div>
       </header>
