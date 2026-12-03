@@ -111,8 +111,7 @@ def save_bundle(bundle, path=MODEL_PATH):
 
 
 def load_bundle(path=MODEL_PATH):
-    # joblib = pickle, hanya muat model hasil notebook 02 sendiri
-    """Muat berkas model dan beri peringatan bila versi scikit-learn berbeda."""
+    """Muat berkas model (pickle, hanya dari sumber tepercaya); beri peringatan bila versi scikit-learn berbeda."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"{path.name} belum ada, jalankan notebook 01 dan 02.")

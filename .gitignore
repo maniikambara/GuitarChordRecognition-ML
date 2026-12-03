@@ -1,2 +1,4 @@
-/chordlib/__pycache__
+__pycache__/
 /frontend/node_modules
+/data/raw/
+*.zip

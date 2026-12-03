@@ -6,7 +6,7 @@ from .config import DEFAULT_CLIP_DURATION, HOP_LENGTH, MAX_CLIP_DURATION, MIN_DU
 
 __all__ = [
     "load_audio_file", "load_audio_files", "normalize_amplitude", "trim_silence", "fix_duration",
-    "trim_signal", "finalize_clip", "preprocess_signal", "median_clip_duration", "cut_segment",
+    "trim_signal", "finalize_clip", "preprocess_signal", "median_clip_duration",
 ]
 
 
@@ -67,9 +67,3 @@ def median_clip_duration(signals, sr=SAMPLE_RATE):
     median = float(np.median([len(s) / sr for s in signals]))
     return float(np.clip(round(median, 2), MIN_DURATION, MAX_CLIP_DURATION))
 
-
-def cut_segment(y, sr, start_sec, end_sec):
-    """Potong manual satu kunci dari rekaman yang berisi beberapa kunci."""
-    if start_sec < 0 or end_sec <= start_sec:
-        raise ValueError("Rentang potong tidak valid.")
-    return np.asarray(y)[int(round(start_sec * sr)):int(round(end_sec * sr))]

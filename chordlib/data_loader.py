@@ -154,9 +154,6 @@ class Dataset:
             digest.update(f"{row[0]}|{row[1]}|{row[2]}|{row[3]}|{len(row[4])};".encode())
         return digest.hexdigest()
 
-    def get_raw(self, i):
-        return load_audio_file(self.paths[i], SAMPLE_RATE)
-
 
 def _read(path, top_db):
     try:

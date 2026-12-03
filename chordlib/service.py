@@ -109,9 +109,10 @@ def classify_upload(bundle, data, name, model_key="terbaik", db_path=DB_PATH):
     start = time.perf_counter()
     y, sr = decode_wav_bytes(data)
     result = predict_clip(bundle, y, sr, model_key)
-    result.update(waktu_detik=time.perf_counter() - start, nama=name, riwayat_gagal=False)
+    result.update(waktu_detik=time.perf_counter() - start, nama=name, id_riwayat=None, riwayat_gagal=False)
     try:
-        add_history(name, result["model"], bundle["feature_set"], result["kunci"], result["keyakinan"], db_path)
+        result["id_riwayat"] = add_history(
+            name, result["model"], bundle["feature_set"], result["kunci"], result["keyakinan"], db_path)
     except (sqlite3.Error, OSError, LookupError):
         result["riwayat_gagal"] = True
     return result

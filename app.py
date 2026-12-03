@@ -1,6 +1,7 @@
 import base64
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -13,6 +14,8 @@ FRONTEND = cl.BASE_DIR / "frontend" / "build"
 SAMPLE_PATH = cl.ARTIFACT_DIR / "contoh" / "Am_AcusticPlug28_1.wav"
 MODEL_MAP = {"auto": "terbaik", "KNN": "knn", "SVM": "svm"}
 CHROMA_FRAMES = 48
+# Di Streamlit Cloud semua pengunjung berbagi satu basis data, jadi riwayat dibatasi ke sesi masing-masing.
+PER_SESSION_HISTORY = cl.BASE_DIR.as_posix().startswith("/mount/src")
 
 st.set_page_config(page_title="Klasifikasi Kunci Gitar", page_icon=":material/music_note:", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -33,7 +36,11 @@ chord_ui = components.declare_component("chord_ui", path=str(FRONTEND))
 @st.cache_resource(show_spinner=False)
 def _load_bundle(path_str, mtime):
     # mtime ikut jadi kunci cache supaya model baru langsung terbaca
-    return cl.load_bundle(path_str)
+    bundle = cl.load_bundle(path_str)
+    # prediksi percobaan memanaskan JIT librosa agar klik pertama pengguna tidak lambat
+    t = np.arange(cl.SAMPLE_RATE) / cl.SAMPLE_RATE
+    cl.predict_clip(bundle, (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), cl.SAMPLE_RATE)
+    return bundle
 
 
 def get_bundle():
@@ -47,7 +54,7 @@ def get_bundle():
 @st.cache_data(show_spinner=False)
 def load_sample(path_str, mtime):
     """Rekaman contoh untuk tombol demo: metadata dan data URL untuk pemutar."""
-    data = open(path_str, "rb").read()
+    data = Path(path_str).read_bytes()
     info = sf.info(path_str)
     return data, {
         "name": SAMPLE_PATH.name, "size": len(data), "duration": info.frames / info.samplerate,
@@ -80,6 +87,8 @@ def handle_request(req, bundle, sample_bytes):
         return {**out, "error": exc.kind}
     except Exception:
         return {**out, "error": "rusak"}
+    if res["id_riwayat"] is not None:
+        st.session_state.setdefault("riwayat_id", []).append(res["id_riwayat"])
     return {**out, "ok": True, "result": {
         "chord": res["kunci"], "score": res["keyakinan"] * 100, "model": cl.ALGO_LABELS[res["model"]],
         "scores": res["skor"], "chroma": chroma_grid(res["chroma"]), "duration": len(res["klip"]) / cl.SAMPLE_RATE,
@@ -141,7 +150,7 @@ def comparison(bundle):
 def history():
     """Riwayat prediksi dari basis data, format waktu dd/mm/yyyy HH:MM."""
     try:
-        rows = cl.list_history()
+        rows = cl.list_history(ids=st.session_state.get("riwayat_id", []) if PER_SESSION_HISTORY else None)
     except (sqlite3.Error, OSError):
         return []
     out = []

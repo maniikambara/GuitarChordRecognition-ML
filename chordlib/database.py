@@ -12,8 +12,8 @@ from .config import ALGO_LABELS, BASE_DIR, CHORD_TYPE, CHORDS, DB_PATH, FEATURE_
 from .features import pitch_class_template
 
 __all__ = [
-    "init_db", "save_dataset_records", "save_subsets", "subset_counts", "save_model_results",
-    "load_model_results", "add_history", "list_history", "clear_history",
+    "save_dataset_records", "save_subsets", "subset_counts", "save_model_results",
+    "load_model_results", "add_history", "list_history",
 ]
 
 # waktu_latih dalam detik, hasil_evaluasi.waktu_prediksi dalam ms per klip,
@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS prediksi (
 );
 """
 _SCHEMA_VERSION = 2
+_ready = set()  # basis data yang skemanya sudah dicek di proses ini
 
 
 def _connect(path):
@@ -86,7 +87,11 @@ def _connect(path):
 
 def _db(path):
     """Koneksi ke basis data yang skemanya sudah dibuat."""
+    key = str(Path(path).resolve())
+    ada = Path(path).exists()
     con = _connect(path)
+    if ada and key in _ready:
+        return con
     version = con.execute("PRAGMA user_version").fetchone()[0]
     has_tables = con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0]
     if has_tables and version != _SCHEMA_VERSION:
@@ -100,16 +105,12 @@ def _db(path):
         [(c, CHORD_TYPE[c], "".join(map(str, pitch_class_template(c)))) for c in CHORDS],
     )
     con.commit()
+    _ready.add(key)
     return con
 
 
 def _to_json(obj):
     return json.dumps(obj, ensure_ascii=False, default=lambda o: o.item() if isinstance(o, np.generic) else str(o))
-
-
-def init_db(path=DB_PATH):
-    """Buat tabel bila belum ada."""
-    _db(path).close()
 
 
 def save_dataset_records(ds, X, path=DB_PATH):
@@ -210,7 +211,7 @@ def _clean_name(name):
 
 
 def add_history(nama_berkas, algoritma, jenis_fitur, kunci, keyakinan, path=DB_PATH):
-    """Catat satu prediksi pengguna."""
+    """Catat satu prediksi pengguna dan kembalikan id_prediksi-nya."""
     with closing(_db(path)) as con, con:
         model = con.execute(
             "SELECT id_model FROM model_klasifikasi WHERE algoritma = ? AND jenis_fitur = ?",
@@ -219,27 +220,24 @@ def add_history(nama_berkas, algoritma, jenis_fitur, kunci, keyakinan, path=DB_P
         kelas = con.execute("SELECT id_kelas FROM kelas_kunci WHERE nama_kunci = ?", (str(kunci),)).fetchone()
         if model is None or kelas is None:
             raise LookupError("Model atau kunci belum terdaftar, jalankan notebook 02.")
-        con.execute(
+        return con.execute(
             "INSERT INTO prediksi (id_model, id_kelas, nama_berkas, skor_keyakinan, waktu_prediksi) "
             "VALUES (?, ?, ?, ?, ?)",
             (model[0], kelas[0], _clean_name(nama_berkas), float(keyakinan),
              datetime.now().isoformat(sep=" ", timespec="seconds")),
-        )
+        ).lastrowid
 
 
-def list_history(limit=200, path=DB_PATH):
-    """Riwayat prediksi, terbaru di atas."""
+def list_history(limit=200, ids=None, path=DB_PATH):
+    """Riwayat prediksi, terbaru di atas. Dengan ids, hanya prediksi bernomor itu."""
+    if ids is not None and not ids:
+        return []
+    where = f"WHERE p.id_prediksi IN ({','.join('?' * len(ids))}) " if ids is not None else ""
     with closing(_db(path)) as con:
         found = con.execute(
             "SELECT p.waktu_prediksi, p.nama_berkas, m.algoritma, k.nama_kunci, p.skor_keyakinan "
             "FROM prediksi p JOIN model_klasifikasi m USING (id_model) JOIN kelas_kunci k USING (id_kelas) "
-            "ORDER BY p.id_prediksi DESC LIMIT ?",
-            (int(limit),),
+            + where + "ORDER BY p.id_prediksi DESC LIMIT ?",
+            [*map(int, ids or []), int(limit)],
         ).fetchall()
     return [(w, n, ALGO_LABELS.get(a, a), k, s) for w, n, a, k, s in found]
-
-
-def clear_history(path=DB_PATH):
-    """Hapus seluruh riwayat prediksi."""
-    with closing(_db(path)) as con, con:
-        con.execute("DELETE FROM prediksi")

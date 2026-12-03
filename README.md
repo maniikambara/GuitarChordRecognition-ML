@@ -20,23 +20,36 @@ artifacts/         model, hasil evaluasi, basis data SQLite, rekaman contoh
 data/processed/    fitur.npz, meta.json
 ```
 
-## Instalasi dan menjalankan
+## Menjalankan aplikasi
 
-Python 3.12. Versi pustaka di `requirements.txt` dikunci; versi lain (misalnya scikit-learn 1.9) menghasilkan susunan gitar uji yang berbeda.
+Python 3.10 sampai 3.13. Versi pustaka dikunci karena versi lain (misalnya scikit-learn 1.9) menghasilkan susunan gitar uji yang berbeda dan model tersimpan hanya cocok dengan scikit-learn 1.7.
 
 ```
 pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Notebook dijalankan berurutan 01, 02, 03 dengan kernel dari lingkungan yang sama. Aplikasi hanya butuh `chordlib/` dan `artifacts/`:
+Unggahan harus .wav, paling besar 10 MB, durasi 0,5 sampai 30 detik. Aplikasi hanya butuh `chordlib/`, `artifacts/`, `frontend/build/`, dan `.streamlit/`.
+
+## Notebook
+
+Letakkan dataset di `data/raw/Training` dan `data/raw/Test`, lalu pasang dependensi notebook dan jalankan 01, 02, 03 berurutan dengan kernel dari lingkungan yang sama.
 
 ```
-streamlit run app.py --server.maxUploadSize 10
+pip install -r requirements-notebook.txt
 ```
 
-Unggahan harus .wav, paling besar 10 MB, durasi 0,5 sampai 30 detik.
+## Deploy ke Streamlit Community Cloud
 
-Antarmuka dibangun dari desain Figma sebagai komponen Streamlit. Build-nya sudah ada di `frontend/build`, jadi Node.js hanya diperlukan bila tampilan diubah:
+1. Push proyek ke repositori GitHub (`data/raw` tidak ikut karena ada di `.gitignore`).
+2. Di share.streamlit.io pilih New app, isi repositori, branch, dan `app.py` sebagai berkas utama.
+3. Di Advanced settings pilih Python 3.12.
+
+Cloud memakai `requirements.txt` dan `frontend/build` yang sudah ada di repositori, tanpa Node.js. Di cloud riwayat prediksi hanya menampilkan unggahan dari sesi pengunjung itu sendiri, dan isinya hilang saat aplikasi di-restart karena disk cloud tidak permanen.
+
+## Mengubah tampilan
+
+Build antarmuka sudah ada di `frontend/build`. Node.js hanya diperlukan bila tampilan diubah, lalu hasil build ikut di-commit:
 
 ```
 cd frontend
